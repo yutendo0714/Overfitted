@@ -5,7 +5,9 @@
         s1=outputs/E0026/feedback-s1/rows.csv s2=outputs/E0026/feedback-s2/rows.csv \\
         [--mode univ] [--metric d_net_pct] [--pair s8-tmpl-fb/mixr-fc8:s8-tmpl/mixr-fc8 ...]
 
-Each argument label=path is one seed's rows.csv of scripts/dd/universal_head.py. Per head
+Each argument label=path is one seed's rows.csv of scripts/dd/universal_head.py; label=run:seed
+(e.g. n82:s0=outputs/E0031/n82-s0/rows.csv) names heads "run|refs/head", to compare runs (E0031's
+training subsets) seed by seed. Per head
 (refs/head) and group of test states (kodak6: Kodak dev; big4: 0828, 0845, 0892, vita; other2:
 the other large ones), the mean of the metric over the group's states is taken per seed, then
 the mean and sd over the seeds. --pair A:B: A - B per seed (paired by seed: the same training
@@ -38,12 +40,15 @@ def load(runs: list[str], mode: str) -> pd.DataFrame:
     parts = []
     for item in runs:
         label, path = item.split("=", 1)
+        run, _, seed = label.rpartition(":")
         d = pd.read_csv(path, dtype={"stem": str, "set": str})
         d = d[d["mode"] == mode].copy()
-        d["seed"] = label
+        d["seed"] = seed
+        d["run"] = run
         parts.append(d)
     df = pd.concat(parts, ignore_index=True)
     df["key"] = df["refs"] + "/" + df["head"]
+    df.loc[df["run"] != "", "key"] = df["run"] + "|" + df["key"]
     df["group"] = [group_of(s) for s in df["stem"]]
     return df
 
