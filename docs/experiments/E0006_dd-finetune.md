@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0006](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0006) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `332ad92` (branch `phase/P01-dd-headroom`) |
 | 設定 | `configs/coolchic/E0006_dd-finetune.yaml` |
 | コマンド | `scripts/tmux/run.sh E0006-finetune python scripts/coolchic/finetune_batch.py configs/coolchic/E0006_dd-finetune.yaml` (状態が揃っていない分は後で同じコマンドを再実行) |
 | 出力 | `outputs/E0006/` |
@@ -31,11 +31,12 @@
 ## 方法・設定
 
 - 開始状態: E0001 (Kodak dev 6 枚 × λ {0.004, 0.001}、10k itr、hop) の `0000-frame_encoder.pt`。NN 量子化前の full-precision パラメータに戻してから始める。
-- fine-tune (`scripts/coolchic/finetune.py`):
-  - softround を 1500 itr (温度 0.12→0.08、ノイズ 0.15、lr 1e-3 の cosine)。
+- fine-tune (`scripts/coolchic/finetune.py`, commit `228ba2a`):
+  - softround を 3000 itr (lr 2e-3 の cosine、温度 0.16→0.08、ノイズ 0.17→0.15)。Cool-chic の本学習の終盤約 30% をやり直す強さにした。
   - hardround を 500 itr (lr 1e-4)。
   - 全モジュールを学習する (J3 相当)。
   - その後、Cool-chic と同じ quantize_model と rdoq_model をかける。RDOQ も DD 込みのレートで行う。
+  - softround 相では開始時点の状態を「最良」の候補にしない (後述の注記)。
 - 条件:
 
 | 名前 | レートモデル | 備考 |
@@ -44,13 +45,23 @@
 | w2-learn | ARM + 局所窓 DD (r=2、12 近傍、raw、exp T=1) | α0=0.05、γ0=0.5。格子ごとに α・gate (log2 b への傾き)・γ を学習 |
 | s32-learn | ARM + 非局所検索 DD (r=32、coarse+tmpl key、top-8、200 step ごとに再検索) | 同上。torch.compile なし |
 
-  - DD パラメータは param_scale=10 (実効 lr 1e-2 相当) にしている。
+  - DD パラメータは param_scale=5 (実効 lr 1e-2 相当、本学習の初期 lr と同じ) にしている。
 - 評価:
   - 開始時 (量子化済み J0) の ARM レートでの J = MSE + λR を基準にする。
   - 終了時 (量子化済み) の J を比べる。DD 条件は DD の理想レート、j0p は ARM レート。
   - DD 条件については、同じ潜在を ARM だけで符号化した場合のレート (dJ_arm) も記録する。
   - 指標は画像 × λ ごとの対の差 (dJ の差) と、その中央値・平均。
 - DD パラメータ自身の符号量 (格子あたり浮動小数 3 個) は数えていない。
+
+### 注記: 最初の試行 (commit `332ad92`) は無効
+
+最初の試行は softround 1500 itr (lr 1e-3)、hardround 500 itr だった。
+- Cool-chic の train() は、相の終わりにその相で最良だった状態 (hardround で評価) を読み戻す。
+- 収束済みの開始状態に softround で熱を加えると、hardround の loss はいったん上がる。1500 itr の間に開始時の値まで戻らなかった。
+- その結果、相の終わりに開始状態が読み戻され、softround 相が丸ごと捨てられていた。比較は実質「hardround 500 itr のみ」になっていた。
+- このとき w2-learn の y0 の α は、捨てられる前の softround 相の中で 0.05 → 0.62 まで上がっていた。
+
+完了済みだった 2 run (j0p の kodim01 λ=0.004、2 seed: dJ −0.188% と −0.233%) は、wandb と出力を削除した。
 
 ## 結果
 

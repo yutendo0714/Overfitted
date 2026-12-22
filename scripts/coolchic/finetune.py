@@ -47,6 +47,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--dd", default=None, help="DD config JSON (see dd_patch.py); none = J0+")
     p.add_argument("--n_soft", type=int, default=3000, help="softround iterations")
     p.add_argument("--n_hard", type=int, default=500, help="hardround (STE) iterations")
+    p.add_argument("--lr_hard", type=float, default=1e-4, help="initial lr of the hardround phase")
     p.add_argument("--lr", type=float, default=2e-3, help="initial lr of the softround phase")
     p.add_argument("--sr_temp", type=float, nargs=2, default=(0.16, 0.08))
     p.add_argument("--noise", type=float, nargs=2, default=(0.17, 0.15))
@@ -185,8 +186,9 @@ def main() -> None:
     if args.n_hard > 0:
         phases.append(
             TrainerPhase(
-                lr=1.0e-4,
+                lr=args.lr_hard,
                 max_itr=args.n_hard,
+                patience=args.n_hard,
                 schedule_lr=True,
                 quantizer_type="hardround",
                 quantizer_noise_type="none",
