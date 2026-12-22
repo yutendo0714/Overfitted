@@ -12,9 +12,8 @@ modules: all
 variants:
   - name: j0p
     seeds: [0]
-  - name: w2-learn   # identical to E0006
-    dd: {alpha: 0.05, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5,
-         learn: [alpha, gate, gamma], param_scale: 20.0}
+  # w2-learn dropped (2026-12-22 16:20, before the fine-tunes started): E0015 showed that the local
+  # window's gain is mostly the mixture shape (w2 - self = -0.016 pt); saves ~25% of the GPU time
   - name: s32-learn  # identical to E0006
     dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
          value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
