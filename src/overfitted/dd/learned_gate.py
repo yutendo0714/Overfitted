@@ -38,6 +38,56 @@ FEATURES_DICT = (
     "level",
 )
 FEATURES_SELF = ("log2_b", "frac_mu", "level")
+# causal feedback (E0026): how the dictionary and the ARM did on the decoded symbols nearby
+# (rows y-R..y-1 at columns x-R..x+R, and row y at x-R..x-1), appended after the features above
+FEEDBACK = ("hit_local", "arm_hit_local", "rescue_local", "fa_local", "armwrong_n")
+FEEDBACK_SELF = ("arm_hit_local", "armwrong_n")
+
+
+def causal_box_sum(v: Tensor, r: int) -> Tensor:
+    """[H, W] sums of v over the causal window of every position: the r rows above at columns
+    x-r..x+r, and the current row at x-r..x-1 (cut at the borders). O(1) per position."""
+    h, w = v.shape
+    rows = torch.cat([v.new_zeros(1, w), v.cumsum(0)])  # rows[y] = sum of rows < y
+    # rows y-r..y-1: rows[y] - rows[y - r] (rows[0] = 0 for y < r)
+    above = rows[:h] - torch.cat([v.new_zeros(min(r, h), w), rows[: max(h - r, 0)]])[:h]
+    cols = torch.nn.functional.pad(above.cumsum(1), (1, 0))  # [H, W+1]
+    lo = (torch.arange(w, device=v.device) - r).clamp(0, w)
+    hi = (torch.arange(w, device=v.device) + r + 1).clamp(0, w)
+    box_above = cols[:, hi] - cols[:, lo]
+    row = torch.nn.functional.pad(v.cumsum(1), (1, 0))  # row[y, x] = sum of v[y, :x]
+    left = row[:, torch.arange(w, device=v.device)] - row[:, lo]
+    return box_above + left
+
+
+def feedback_features(
+    t: Tensor, mu: Tensor, ctr: Tensor | None, w: Tensor | None, r: int, names
+) -> Tensor:
+    """[F, H, W] causal feedback features (FEEDBACK / FEEDBACK_SELF restricted to `names`):
+    local rates of hits of the top candidate and of the ARM's mode on the decoded symbols around
+    (computed from decoded values only, so the decoder can compute them too)."""
+    arm_ok = (torch.round(mu) == t).to(t.dtype)
+    ones = torch.ones_like(t)
+    n_all = causal_box_sum(ones, r)
+    out = {"arm_hit_local": causal_box_sum(arm_ok, r) / n_all.clamp_min(1)}
+    n_wrong = causal_box_sum(1 - arm_ok, r)
+    out["armwrong_n"] = torch.log1p(n_wrong) / 4
+    if ctr is not None:
+        has = (w.sum(0) > 0).to(t.dtype)
+        top = w.argmax(0, keepdim=True)
+        hit = (torch.round(torch.gather(ctr, 0, top)[0]) == t).to(t.dtype) * has
+        out["hit_local"] = causal_box_sum(hit, r) / causal_box_sum(has, r).clamp_min(1)
+        out["rescue_local"] = causal_box_sum(hit * (1 - arm_ok), r) / causal_box_sum(
+            has * (1 - arm_ok), r
+        ).clamp_min(1)
+        out["fa_local"] = causal_box_sum((1 - hit) * has * arm_ok, r) / causal_box_sum(
+            has * arm_ok, r
+        ).clamp_min(1)
+    order = FEEDBACK if ctr is not None else FEEDBACK_SELF
+    unknown = set(names) - set(order)
+    if unknown:
+        raise ValueError(f"unknown feedback features {sorted(unknown)}")
+    return torch.stack([out[k] for k in order if k in names])
 
 
 @dataclass
@@ -131,8 +181,11 @@ def collect(
     T: float = 4.0,
     seed: int = 0,
     level_by: str = "index",
+    feedback: list[str] | None = None,
+    feedback_radius: int = 8,
 ) -> Symbols:
-    """Symbols of `grids` with their candidates under `rule` (None: self, no dictionary)."""
+    """Symbols of `grids` with their candidates under `rule` (None: self, no dictionary).
+    feedback: names of causal feedback features (FEEDBACK) appended to x (E0026)."""
     parts = []
     for gi in grids:
         if rule is None:
@@ -152,6 +205,12 @@ def collect(
             has = w.sum(0) > 0
             x = features(gi, ctr, w, dist, level_by)
             del c
+        if feedback:
+            dict_part = None if rule is None else (ctr, w)
+            fb = feedback_features(
+                gi.t, gi.mu, *(dict_part or (None, None)), feedback_radius, feedback
+            )
+            x = torch.cat([x, fb.flatten(1).T], 1)
         parts.append((gi.t, gi.mu, gi.b, gi.p_arm, ctr.flatten(1), w.flatten(1), has.flatten(), x))
     k = max(p[4].shape[0] for p in parts)
 

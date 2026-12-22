@@ -66,11 +66,17 @@ def collect(grids, ref: dict, cfg: dict) -> lg.Symbols:
         T=float(cfg["T"]),
         seed=int(cfg["seed"]),
         level_by=cfg["level_by"],
+        feedback=list(ref.get("feedback", [])),
+        feedback_radius=int(ref.get("feedback_radius", 8)),
     )
 
 
 def all_names(ref: dict):
-    return lg.FEATURES_SELF if ref["rule"] is None else lg.FEATURES_DICT
+    """The columns of the collected x: the features, then the causal feedback (E0026)."""
+    base = lg.FEATURES_SELF if ref["rule"] is None else lg.FEATURES_DICT
+    order = lg.FEEDBACK_SELF if ref["rule"] is None else lg.FEEDBACK
+    fb = [n for n in order if n in ref.get("feedback", [])]
+    return (*base, *fb)
 
 
 def heads_of(ref: dict, cfg: dict) -> list[dict]:

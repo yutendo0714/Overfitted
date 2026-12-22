@@ -147,3 +147,42 @@ def test_bias_only_adaptation(grids, head):
     after = model.state_dict()
     changed = [k for k in before if not torch.equal(before[k], after[k])]
     assert changed == ["net.2.bias"]
+
+
+@pytest.mark.parametrize("r", [1, 2, 5])
+def test_causal_box_sum(r):
+    g = torch.Generator().manual_seed(r)
+    v = torch.rand(7, 9, generator=g)
+    got = lg.causal_box_sum(v, r)
+    h, w = v.shape
+    for y in range(h):
+        for x in range(w):
+            want = sum(
+                float(v[yy, xx])
+                for yy in range(max(0, y - r), y + 1)
+                for xx in range(max(0, x - r), min(w, x + r + 1))
+                if yy < y or xx < x
+            )
+            assert float(got[y, x]) == pytest.approx(want, abs=1e-5), (y, x)
+
+
+def test_feedback_features_are_causal(grids):
+    """Changing a symbol changes the feedback features only at later positions."""
+    rule = {"name": "s2", "kind": "search", "key": "tmpl", "radius": 2, "k": 4}
+    names = list(lg.FEEDBACK)
+    a = lg.collect(grids[:1], rule, value="raw", T=1.0, feedback=names, feedback_radius=3)
+    assert a.x.shape[1] == len(lg.FEATURES_DICT) + len(names)
+    fb = a.x[:, len(lg.FEATURES_DICT) :]
+    assert torch.isfinite(fb).all() and (fb[:, :4] >= 0).all() and (fb[:, :4] <= 1).all()
+    gi = grids[0]
+    h, w = gi.t.shape
+    p = (h // 2) * w + w // 2
+    t2 = gi.t.clone().flatten()
+    t2[p] += 3
+    g2 = lg.GridInputs(grid=gi.grid, t=t2.view(h, w), mu=gi.mu, b=gi.b, p_arm=gi.p_arm, coarse=None)
+    b = lg.collect([g2], rule, value="raw", T=1.0, feedback=names, feedback_radius=3)
+    fb2 = b.x[:, len(lg.FEATURES_DICT) :]
+    # the feedback of positions up to p (raster order) sees only symbols before them
+    assert torch.equal(fb[: p + 1], fb2[: p + 1])
+    s0 = lg.collect(grids[:1], None, feedback=list(lg.FEEDBACK_SELF))
+    assert s0.x.shape[1] == len(lg.FEATURES_SELF) + len(lg.FEEDBACK_SELF)
