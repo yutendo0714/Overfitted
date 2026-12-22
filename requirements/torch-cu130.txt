@@ -1,0 +1,6 @@
+# PyTorch built for CUDA 13.0.
+# The NVIDIA driver on this machine (580.x) supports CUDA <= 13.0, so we pin the cu130 build
+# rather than PyPI's default wheel (CUDA 13.2). torchvision 0.29.1 is the newest cu130 build.
+--index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1
+torchvision==0.29.1

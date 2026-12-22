@@ -1,0 +1,30 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# --- Secrets / machine-local settings ---
+.env
+
+# --- Generated artifacts: never commit (see docs/conventions.md) ---
+outputs/
+logs/
+wandb/
+*.pt
+*.pth
+*.ckpt
+
+# --- External code: cloned by scripts/setup/fetch_third_party.sh ---
+third_party/*
+!third_party/README.md
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store

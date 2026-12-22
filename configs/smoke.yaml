@@ -1,0 +1,14 @@
+# Environment/workflow smoke test (scripts/smoke_test.py). Not a research config.
+exp_id: E0000
+seed: 0
+data:
+  image_set: kodak
+  index: 0          # kodim01
+model:
+  channels: 8
+  downscale: 4
+  hidden: 16
+train:
+  steps: 2000
+  lr: 0.01
+log_every: 50
