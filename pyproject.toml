@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "overfitted"
+version = "0.0.1"
+description = "Research code for overfitted (per-image optimized) neural image compression"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # torch / torchvision come from the CUDA 13.0 index: install requirements/torch-cu130.txt first
+    # (scripts/setup/create_env.sh does this), otherwise pip pulls PyPI's CUDA 13.2 build.
+    "torch>=2.14,<2.15",
+    "torchvision>=0.29,<0.30",
+    "numpy",
+    "scipy",
+    "pillow",
+    "pyyaml",
+    "omegaconf",
+    "wandb",
+    "tqdm",
+    "pandas",
+    "matplotlib",
+    "pytorch-msssim",
+    "huggingface_hub",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "ipykernel"]
+# extra requirements of the Cool-chic 5.0.1 reference implementation (third_party/Cool-Chic)
+coolchic = ["einops", "fvcore", "ConfigArgParse", "constriction==0.4.2", "pytest-order"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
