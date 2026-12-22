@@ -1,0 +1,24 @@
+# E0041: where the sparse DD helps among natural images. The 64 states of E0030's corpus
+# (DIV2K / CLIC train, 768x512: 16 each of div2k-ds, div2k-crop, clic-ds, clic-crop; lambda 1e-3),
+# unseen by these heads (trained on Kodak's 18 training images): E0037's sparse heads (fbg, under
+# the gate) and E0026's dense heads with the feedback from every position. The control without a
+# dictionary is E0041_corpus-strata-controls.yaml. (docs/experiments/E0041_corpus-strata.md,
+# scripts/dd/sparse_dd.py, scripts/dd/corpus_strata.py)
+exp_id: E0041
+name: eval
+device: cpu
+seed: 0
+heads:
+  - {name: fbg-s0_fc8, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s0_fc32, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg-s1_fc8, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s1_fc32, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg-s2_fc8, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s2_fc32, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: densefb-s0_fc8, path: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: densefb-s1_fc8, path: outputs/E0026/feedback-s1/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: densefb-s2_fc8, path: outputs/E0026/feedback-s2/heads/s8-tmpl-fb_mixr-fc8.pt}
+states:
+  - outputs/E0030/ovf-train-768/*/lmbda-0.001
+fractions: [0.3]
+b_thresholds: [-3.0]

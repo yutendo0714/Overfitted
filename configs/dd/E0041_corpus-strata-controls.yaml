@@ -1,0 +1,21 @@
+# E0041: the control without a dictionary (E0026's self-fb param1-arm32: the ARM's own
+# distribution corrected from the ARM's local hit rates, no candidates) on the 64 corpus states,
+# and E0026's dense s8-tmpl-fb mixr-fc8 (seed 0: the same head as densefb-s0 of
+# E0041_corpus-strata-eval.yaml, a check that both scripts agree). Evaluation only (heads_from).
+# (docs/experiments/E0041_corpus-strata.md, scripts/dd/universal_head.py)
+_base_: E0026_causal-feedback.yaml
+exp_id: E0041
+name: controls
+heads_from: E0026/feedback
+device: cpu
+adapt: []
+train_states: []
+test_states:
+  - outputs/E0030/ovf-train-768/*/lmbda-0.001
+refs:
+  - {name: s8-tmpl-fb, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8}
+  - {name: self-fb, rule: null, feedback: [arm_hit_local, armwrong_n], feedback_radius: 8}
+heads:
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s8-tmpl-fb]}
+  - {name: param1-arm32, head: param1, kind: mlp, hidden: 32, refs: [self-fb]}
