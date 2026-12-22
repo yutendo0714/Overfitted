@@ -5,8 +5,11 @@ For every state (finished cc_encode workdir) and grid, compare on the non-zero s
   arm_top1      round(mu) == y (the ARM's own best guess)
   <rule>_top1   the first candidate of a causal rule equals y (search: best key match)
   <rule>_anyk   one of the k candidates equals y (an oracle choice; upper bound of a copy)
-and the exact repeat rate of 3x3 latent patches (not all zero) at an earlier causal position
-within the search radius. If pixel-domain repeats survive into the latents, the search rules
+and, on the non-zero symbols the ARM gets wrong (round(mu) != y: where the bits are),
+  <rule>_top1_armwrong / <rule>_anyk_armwrong
+which is what a dictionary can add to the ARM (compare with the random-candidate rule), plus
+the exact repeat rate of 3x3 latent patches (not all zero) at an earlier causal position within
+the search radius. If pixel-domain repeats survive into the latents, the search rules
 should beat the ARM on the non-zero symbols of self-similar images (e.g. to stratify natural
 images by their latent self-similarity).
 
@@ -58,8 +61,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("states", nargs="+", help="glob(s) of state workdirs")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--grids", nargs="*", default=None, help="only these grids (e.g. y0 y1)")
+    ap.add_argument("--max_gb", type=float, default=2.0, help="cap of this process's GPU memory")
     args = ap.parse_args()
     device = "cuda"
+    total = torch.cuda.get_device_properties(0).total_memory
+    torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gb * 2**30 / total))
     rows = []
     paths = sorted({p for g in args.states for p in glob.glob(g)})
     paths = [p for p in paths if glob.glob(f"{p}/*results_decoder.tsv")]  # finished only
@@ -67,6 +74,8 @@ def main() -> None:
         st = extract_state(Path(path))
         parts = Path(path).parts
         for gi in prepare(st, device, arm="fp"):
+            if args.grids and gi.grid.name not in args.grids:
+                continue
             nz = gi.t != 0
             n_nz = int(nz.sum())
             row = {
@@ -82,21 +91,36 @@ def main() -> None:
                 else float("nan"),
                 "patch_repeat_3x3": patch_repeat_rate(gi.t),
             }
+            wrong = nz & (torch.round(gi.mu) != gi.t)
+            row["n_armwrong"] = int(wrong.sum())
             for rule in RULES:
                 c = gather_candidates(gi, rule)
+                cols = [
+                    f"{rule['name']}_{m}"
+                    for m in ("top1", "anyk", "top1_armwrong", "anyk_armwrong")
+                ]
                 if c is None or not n_nz:
-                    row[f"{rule['name']}_top1"] = row[f"{rule['name']}_anyk"] = float("nan")
+                    row.update(dict.fromkeys(cols, float("nan")))
                     continue
                 eq = (c.vals["y"] == gi.t[None]) & c.valid
-                row[f"{rule['name']}_top1"] = float(eq[0][nz].float().mean())
-                row[f"{rule['name']}_anyk"] = float(eq.any(0)[nz].float().mean())
+                row[cols[0]] = float(eq[0][nz].float().mean())
+                row[cols[1]] = float(eq.any(0)[nz].float().mean())
+                has_wrong = bool(wrong.any())
+                row[cols[2]] = float(eq[0][wrong].float().mean()) if has_wrong else float("nan")
+                row[cols[3]] = float(eq.any(0)[wrong].float().mean()) if has_wrong else float("nan")
+                del c, eq
+                torch.cuda.empty_cache()
             rows.append(row)
             print(
                 f"{row['stem']:>10} {row['lmbda_tag']:>12} {row['grid']:>3} "
                 f"nz={row['frac_nonzero']:.3f} bits={row['bits_share']:.3f} "
                 f"arm={row['arm_top1']:.3f} "
                 f"srch={row['coarse+tmpl-r32_top1']:.3f}/{row['coarse+tmpl-r32_anyk']:.3f} "
-                f"rand={row['rand8-r32_anyk']:.3f} rep3={row['patch_repeat_3x3']:.3f}",
+                f"rand={row['rand8-r32_anyk']:.3f} | ARM wrong: "
+                f"srch={row['coarse+tmpl-r32_top1_armwrong']:.3f}/"
+                f"{row['coarse+tmpl-r32_anyk_armwrong']:.3f} "
+                f"rand={row['rand8-r32_top1_armwrong']:.3f}/{row['rand8-r32_anyk_armwrong']:.3f} "
+                f"rep3={row['patch_repeat_3x3']:.3f}",
                 flush=True,
             )
     args.out.parent.mkdir(parents=True, exist_ok=True)
