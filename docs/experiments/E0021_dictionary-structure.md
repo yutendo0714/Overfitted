@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0021](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0021) |
-| コード | commit (下記) (branch `phase/P01-dd-headroom`)。`src/overfitted/dd/learned_gate.py` の `ParamHead`、`candidate_inputs` |
+| コード | commit `c0bc3ac` (branch `phase/P01-dd-headroom`)。`src/overfitted/dd/learned_gate.py` の `ParamHead`、`candidate_inputs` |
 | 設定 | [`configs/dd/E0021_dictionary-structure.yaml`](../../configs/dd/E0021_dictionary-structure.yaml) |
 | コマンド | `python scripts/dd/learned_gate.py configs/dd/E0021_dictionary-structure.yaml` (tmux の `E0021-structure`) |
 | 出力 | `outputs/E0021/structure/rows.csv` (状態ごとに `parts/`) |
