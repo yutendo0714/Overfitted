@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0006](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0006) |
-| コード | commit `332ad92` (branch `phase/P01-dd-headroom`) |
+| コード | commit `388ded0` (branch `phase/P01-dd-headroom`)。起動は 12:51 で、作業ツリーはこのコミットと同じコード (meta.json には 228ba2a + dirty と記録される) |
 | 設定 | `configs/coolchic/E0006_dd-finetune.yaml` |
 | コマンド | `scripts/tmux/run.sh E0006-finetune python scripts/coolchic/finetune_batch.py configs/coolchic/E0006_dd-finetune.yaml` (状態が揃っていない分は後で同じコマンドを再実行) |
 | 出力 | `outputs/E0006/` |
