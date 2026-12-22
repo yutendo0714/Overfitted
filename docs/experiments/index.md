@@ -8,11 +8,11 @@
 |---|---|---|---|---|---|
 | [E0000](E0000_smoke-test.md) | 2026-12-22 | P00 | 環境・ワークフローのスモークテスト | done | 基盤 (GPU 学習・データ・指標・wandb・tmux・ログ) が端から端まで動いた |
 | [E0001](E0001_coolchic-kodak-baseline.md) | 2026-12-22 | P01 | Cool-chic 5.0.1 ベースライン (Kodak 24枚 × 5λ, HOP, 10k itr) | running | - |
-| [E0002](E0002_coolchic-rate-anatomy.md) | 2026-12-22 | P01 | Cool-chic の符号量内訳と ARM の当てはまりの分析 (ボトムアップ) | planned | - |
-| [E0003](E0003_dd-headroom-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在・追加学習なしの Dynamic Dictionary 余地調査 (B0–B6, Gate A) | planned | - |
+| [E0002](E0002_coolchic-rate-anatomy.md) | 2026-12-22 | P01 | Cool-chic の符号量内訳と ARM の当てはまりの分析 (ボトムアップ) | running | ARM は μ・b に関して較正済み (スケール補正 ≤ 0.2%、裾・経験分布は悪化): 余地は非局所などの新しい文脈のみ |
+| [E0003](E0003_dd-headroom-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在・追加学習なしの Dynamic Dictionary 余地調査 (B0–B6, Gate A) | running | - |
 | [E0004](E0004_dd-joint-pilot.md) | 2026-12-22 | P01 | DD を潜在のレートに入れた共同 RD 最適化の小試験 (窓辞書 3 種 vs 対照) | planned | - |
 | [E0005](E0005_learned-probe-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在の予測可能性の上限: 学習した補正器 (同一記号 / 別ブロック) | planned | - |
 | [E0006](E0006_dd-finetune.md) | 2026-12-22 | P01 | J2 vs J0+: 収束済み Cool-chic を DD レートあり/なしで fine-tune する対比較 | running | - |
-| [E0007](E0007_dd-screen-content.md) | 2026-12-22 | P01 | スクリーンコンテンツ (MLSCID) での DD: 自己相似性が高い画像で効くか | 中止 (対象を自然画像に限定) | - |
+| [E0007](E0007_dd-screen-content.md) | 2026-12-22 | P01 | スクリーンコンテンツ (MLSCID) での DD: 自己相似性が高い画像で効くか | aborted | 対象を自然画像に限定したため中止 (実行前) |
 | [E0008](E0008_dd-hard-softround.md) | 2026-12-22 | P01 | H-M: softround での DD の評価のずれ (連続値 vs 整数) を直すと、潜在の適応で DD が効くか | running | - |
 | [E0009](E0009_image-selfsim.md) | 2026-12-22 | P01 | 自然画像の非局所自己相似度 (画素領域, 16x16 ブロックの因果的最良一致) による層別の基準づくり | planned | - |
