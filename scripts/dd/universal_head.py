@@ -14,6 +14,8 @@ then it can be a fixed part of the decoder, like the Laplace, and costs nothing.
    the bias of the last layer on the image ("univ+bias", paid at bits_per_param per bias).
 One row per (state, references, head, mode) to outputs/<exp_id>/<name>/rows.csv (parts/ per test
 state); the heads go to heads/<refs>_<head>.pt, training curves and in-sample gains to wandb.
+cfg "heads_from": the name of an earlier run of the experiment whose heads are evaluated on
+other test states (no training; e.g. other lambdas).
 """
 
 import argparse
@@ -94,11 +96,16 @@ def load_heads(ref: dict, cfg: dict, heads_dir: Path, device: str) -> dict | Non
 
 
 def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict:
-    """Shared heads of the reference rule `ref`, fitted on the pooled training states."""
-    done = load_heads(ref, cfg, run.out_dir / "heads", device)
+    """Shared heads of the reference rule `ref`, fitted on the pooled training states
+    (or those of the run cfg["heads_from"] of the same experiment: evaluation only)."""
+    src = cfg.get("heads_from")
+    heads_dir = run.out_dir / "heads" if not src else run.out_dir.parent / src / "heads"
+    done = load_heads(ref, cfg, heads_dir, device)
     if done is not None:
-        print(f"  {ref['name']}: heads already trained", flush=True)
+        print(f"  {ref['name']}: heads from {heads_dir}", flush=True)
         return done
+    if src:
+        raise FileNotFoundError(f"heads_from: not every head of {ref['name']} is in {heads_dir}")
     t0 = time.time()
     pool, n_state, stems = [], int(cfg["train_per_state"]), []
     for i, wd in enumerate(train_dirs):

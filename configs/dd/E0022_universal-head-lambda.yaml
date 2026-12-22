@@ -1,0 +1,36 @@
+# E0022 addendum: the shared heads trained at lambda 1e-3 (run "universal"), evaluated on the
+# development images at the other lambdas of E0001 (fixed latents, no training).
+# (docs/experiments/E0022_universal-head.md)
+exp_id: E0022
+name: lambda-transfer
+heads_from: universal
+train_states: []
+test_states:
+  - outputs/E0001/kodak/kodim01/lmbda-*
+  - outputs/E0001/kodak/kodim03/lmbda-*
+  - outputs/E0001/kodak/kodim08/lmbda-*
+  - outputs/E0001/kodak/kodim13/lmbda-*
+  - outputs/E0001/kodak/kodim19/lmbda-*
+  - outputs/E0001/kodak/kodim23/lmbda-*
+arm: float
+seed: 0
+max_gb: 2.5
+value: cres
+T: 4.0
+alpha0: 0.05
+gamma0: 0.25
+level_by: ds
+train_per_state: 131072
+train_steps: 3000
+train_lr: 0.01
+batch: 524288
+adapt_steps: 300
+adapt_lr: 0.02
+bits_per_param: 10
+refs:
+  - {name: rand8, rule: {name: rand8-r32, kind: random, radius: 32, k: 8}}
+  - {name: s32, rule: {name: s32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}}
+heads:                        # the same specs as in E0022_universal-head.yaml
+  - {name: single, head: mix, kind: single, refs: [s32]}
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s32]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, refs: [s32, rand8]}
