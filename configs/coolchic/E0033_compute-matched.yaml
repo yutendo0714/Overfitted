@@ -1,0 +1,24 @@
+# E0033: compute-matched controls (from-scratch encodes, Kodak dev6, lambda 1e-3). The DD of E0026
+# (s8-tmpl-fb + the shared mixr-fc8, about +1,150 MAC/px, nothing sent) against spending about as
+# much decoder compute on Cool-chic itself: VHOP (about 3 kMAC/px) and HOP with VHOP's ARM (20
+# spatial contexts, width 26). hop: a second run of E0001's encode (run-to-run spread). Compared on
+# the encoder-side J (results_encoder.tsv), since the DD rate is not in the bitstream.
+# (docs/experiments/E0033_compute-matched.md)
+exp_id: E0033
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: hop}
+  - {name: vhop, dec_cfg: cfg/dec/intra/vhop.cfg}
+  - {name: hop-arm20, extra_args: ["--arm_residue=20,2/stabiliser"]}
+  - name: hop-dd
+    dd: {alpha: 0.05, gamma: 0.25, rule: search, key: tmpl, radius: 8, k: 8, refresh: 200,
+         value: cres, weight: exp, T: 4.0, grids: main,
+         head: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}

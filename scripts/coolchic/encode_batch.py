@@ -44,15 +44,26 @@ def lmbda_tag(lmbda: float) -> str:
     return f"lmbda-{lmbda:g}"
 
 
-def variants(cfg) -> list[tuple[str | None, dict | None, int]]:
-    """(name, dd config, repeats); a config without `variants` is a single plain variant."""
+def variants(cfg) -> list[dict]:
+    """{name, dd, reps, dec_cfg, extra_args} per variant; a config without `variants` is a single
+    plain variant. A variant may set its own dec_cfg / extra_args (default: the config's), e.g.
+    another decoder configuration or a larger ARM (E0033)."""
     default_reps = int(cfg.get("repeats") or 1)
+    base = {"dec_cfg": cfg.dec_cfg, "extra_args": list(cfg.get("extra_args") or [])}
     if not cfg.get("variants"):
-        return [(None, None, default_reps)]
+        return [{"name": None, "dd": None, "reps": default_reps, **base}]
     out = []
     for v in cfg.variants:
         dd = OmegaConf.to_container(v.dd, resolve=True) if v.get("dd") else None
-        out.append((str(v.name), dd, int(v.get("repeats") or default_reps)))
+        out.append(
+            {
+                "name": str(v.name),
+                "dd": dd,
+                "reps": int(v.get("repeats") or default_reps),
+                "dec_cfg": v.get("dec_cfg") or base["dec_cfg"],
+                "extra_args": list(v.get("extra_args") or base["extra_args"]),
+            }
+        )
     return out
 
 
@@ -68,25 +79,25 @@ def build_jobs(cfg) -> list[EncodeJob]:
     vs = variants(cfg)
     jobs = []
     # rep-major, then image-major: a first complete pass before any repeat
-    for rep in range(max(r for _, _, r in vs)):
+    for rep in range(max(v["reps"] for v in vs)):
         for stem in stems:
-            for vname, dd, reps in vs:
-                if rep >= reps:
+            for v in vs:
+                if rep >= v["reps"]:
                     continue
                 for lmbda in cfg.lmbdas:
                     workdir = OUTPUT_ROOT / cfg.exp_id / cfg.image_set / stem
-                    if vname is not None:
-                        workdir = workdir / vname / f"rep{rep}"
+                    if v["name"] is not None:
+                        workdir = workdir / v["name"] / f"rep{rep}"
                     workdir = workdir / lmbda_tag(lmbda)
                     jobs.append(
                         EncodeJob(
                             image=by_stem[stem],
                             lmbda=float(lmbda),
                             workdir=workdir,
-                            dec_cfg=cfg.dec_cfg,
+                            dec_cfg=v["dec_cfg"],
                             n_itr=int(cfg.n_itr),
-                            extra_args=list(cfg.get("extra_args") or []),
-                            dd=dd,
+                            extra_args=list(v["extra_args"]),
+                            dd=v["dd"],
                         )
                     )
     if cfg.get("order", "image-major") == "lambda-major":

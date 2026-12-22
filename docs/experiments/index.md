@@ -39,3 +39,4 @@
 | [E0030](E0030_train-corpus.md) | 2026-12-22 | P01 | 共有ヘッドの学習用の画像 64 枚 (DIV2K・CLIC の train、768×512) を Cool-chic で符号化する | running | - |
 | [E0031](E0031_corpus-head.md) | 2026-12-22 | P01 | 学習用の画像を増やした共有ヘッド (Kodak 18 枚 + E0030 の 64 枚): 枚数と容量に対する伸び (固定潜在) | queued | - |
 | [E0032](E0032_candidate-inputs.md) | 2026-12-22 | P01 | 候補ごとの入力を足す: 候補自身の ARM の幅と空間距離 (固定潜在) | done | H-CX2 支持: 空間距離が大きい 4 枚で −0.10 pt (3 seed)。H-CX1 不支持 (Kodak で fc32 は変わらず)。共有ヘッドの seed の揺れは群平均で Kodak 0.01〜0.02 pt、大きい 4 枚 0.02〜0.06 pt |
+| [E0033](E0033_compute-matched.md) | 2026-12-23 | P01 | 計算量を合わせた対照: DD (+約 1,150 MAC/px) と、同じだけ Cool-chic 自身を大きくした場合 (VHOP、大きい ARM) を、最初からの符号化で比べる | queued | - |
