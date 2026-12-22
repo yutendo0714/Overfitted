@@ -23,6 +23,7 @@ from overfitted.coolchic.encode import (
     parse_training_log,
     read_results,
     run_encode,
+    stop_all,
     write_csv,
 )
 from overfitted.data import list_images
@@ -110,11 +111,14 @@ def main() -> None:
     results_csv = OUTPUT_ROOT / cfg.exp_id / "results.csv"
     t_start = time.time()
     n_done = 0
-    with cf.ThreadPoolExecutor(max_workers=int(cfg.n_workers)) as pool:
-        futures = {pool.submit(run_encode, j, cfg.get("threads_per_job")): j for j in todo}
+    pool = cf.ThreadPoolExecutor(max_workers=int(cfg.n_workers))
+    futures = {pool.submit(run_encode, j, cfg.get("threads_per_job")): j for j in todo}
+    try:
         for fut in cf.as_completed(futures):
             job = futures[fut]
             timing = fut.result()
+            if timing["returncode"] is None:  # skipped after a stop request
+                continue
             n_done += 1
             tag = f"[{n_done}/{len(todo)}] {job.image.stem} {lmbda_tag(job.lmbda)}"
             if timing["returncode"] != 0 or not job.is_done():
@@ -128,6 +132,12 @@ def main() -> None:
                 f"wall={timing['wall_s']:.0f}s elapsed={elapsed / 60:.1f}min",
                 flush=True,
             )
+    except KeyboardInterrupt:
+        print("interrupted: stopping running encodes (their workdirs stay incomplete)", flush=True)
+        stop_all()
+        pool.shutdown(wait=True, cancel_futures=True)
+        raise SystemExit(130) from None
+    pool.shutdown(wait=True)
     print(f"done in {(time.time() - t_start) / 60:.1f} min", flush=True)
 
 

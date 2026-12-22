@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -58,10 +59,29 @@ class EncodeJob:
         ]
 
 
+STOP = threading.Event()  # set by the caller to stop launching / kill running encodes
+_RUNNING: set[subprocess.Popen] = set()
+_LOCK = threading.Lock()
+
+
+def stop_all() -> None:
+    """Stop the batch: no new encodes start, running ones are terminated."""
+    STOP.set()
+    with _LOCK:
+        for proc in list(_RUNNING):
+            proc.terminate()
+
+
 def run_encode(job: EncodeJob, threads: int | None = None) -> dict:
-    """Run one encode to completion (blocking). Returns {"returncode", "wall_s"}."""
+    """Run one encode to completion (blocking). Returns {"returncode", "wall_s"}.
+
+    The child gets its own session so that a Ctrl-C in the terminal reaches only the batch
+    driver, which then calls stop_all(); returncode is None if STOP was already set.
+    """
+    if STOP.is_set():
+        return {"returncode": None, "wall_s": 0.0}
     job.workdir.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ)
+    env = dict(os.environ, PYTHONUNBUFFERED="1")
     if threads:
         env["OMP_NUM_THREADS"] = str(threads)
         env["MKL_NUM_THREADS"] = str(threads)
@@ -69,10 +89,22 @@ def run_encode(job: EncodeJob, threads: int | None = None) -> dict:
     with open(job.log_path, "w") as log:
         log.write("$ " + " ".join(job.command()) + "\n")
         log.flush()
-        proc = subprocess.run(
-            job.command(), cwd=COOLCHIC_ROOT, stdout=log, stderr=subprocess.STDOUT, env=env
+        proc = subprocess.Popen(
+            job.command(),
+            cwd=COOLCHIC_ROOT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            env=env,
+            start_new_session=True,
         )
-    return {"returncode": proc.returncode, "wall_s": time.perf_counter() - t0}
+        with _LOCK:
+            _RUNNING.add(proc)
+        try:
+            rc = proc.wait()
+        finally:
+            with _LOCK:
+                _RUNNING.discard(proc)
+    return {"returncode": rc, "wall_s": time.perf_counter() - t0}
 
 
 def _read_ws_table(path: Path) -> list[dict]:
