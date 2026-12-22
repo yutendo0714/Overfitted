@@ -47,6 +47,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0023](../experiments/E0023_dd-finetune-universal.md) | 共有ヘッドを fine-tune の DD に入れる | 走行中 |
 | [E0024](../experiments/E0024_search-cost.md) | 候補探索の計算量と利得 (半径、key) | s8-tmpl で Cool-chic の 0.4 倍の費用、s32 の 83〜88% |
 | [E0025](../experiments/E0025_hash-search.md) | 完全一致のハッシュ探索 | 不支持。s8-tmpl の約半分。近くのだいたいの一致が効く |
+| [E0026](../experiments/E0026_causal-feedback.md) | 因果的なフィードバック (近くの当たりの率) | 小さいが一貫して効く (Kodak +0.08%、大きい画像 +0.11%) |
 
 Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
 そこで本フェーズの中で、利得の出どころ (E0015)、画像による違い (E0009・E0010・E0013)、共適応の伸び (E0012) まで調べている。
