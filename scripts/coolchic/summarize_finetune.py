@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 """Paired summary of a fine-tune batch (e.g. E0006): each variant against J0+ (j0p).
 
-    python scripts/coolchic/summarize_finetune.py outputs/E0006/results.csv [--ref j0p]
+    python scripts/coolchic/summarize_finetune.py outputs/E0006/results.csv [...] [--ref j0p]
+
+Several results files are pooled (e.g. control variants run later from the same start states).
 
 For every state (image x lambda) the RD-cost change of each variant is compared with the mean
 of the reference seeds, at two points:
@@ -29,10 +31,10 @@ GRIDS = ["y0", "y1", "y2", "y3", "y4", "h4", "y5", "h5", "y6", "h6"]  # Kodak / 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("results", type=Path)
+    ap.add_argument("results", type=Path, nargs="+")
     ap.add_argument("--ref", default="j0p")
     args = ap.parse_args()
-    df = pd.read_csv(args.results)
+    df = pd.concat([pd.read_csv(p) for p in args.results], ignore_index=True)
     df = df.drop_duplicates(subset=["stem", "lmbda", "variant", "seed"], keep="last")
     has_dd = df["end_float_dd_J"].notna() if "end_float_dd_J" in df else False
     end_f = df["end_float_arm_J"].where(~has_dd, df.get("end_float_dd_J"))

@@ -88,3 +88,47 @@ def test_hard_dictionary(grids, rule):
     assert not torch.allclose(r_hard, r_soft)
     r_hard.sum().backward()
     assert xs.grad is not None and torch.isfinite(xs.grad).all() and xs.grad.abs().sum() > 0
+
+
+def test_random_rule_is_seeded(grids):
+    """random: the same seed gives the same candidates, another seed other ones."""
+    sizes, x, mu, scale = grids
+    cfg = CFG | {"rule": "random", "k": 4, "weight": "uniform", "refresh": 1}
+    dd_patch.CONFIG = cfg
+    dd_patch._ACTIVE = None
+    rates = []
+    for seed in (0, 0, 1):
+        dd_patch.CONFIG = cfg | {"seed": seed}
+        dd_patch._CACHE.clear()
+        rates.append(dd_patch.dd_compute_rate(x, mu, scale))
+    assert torch.equal(rates[0], rates[1])
+    assert not torch.allclose(rates[0], rates[2])
+    assert not torch.allclose(rates[0], _plain_rate(x, mu, scale))
+    found = dd_patch._search([torch.round(x[:96]).view(8, 12)], 0, cfg)
+    assert found is not None and found[1].float().mean() > 0.5  # mostly in-bounds candidates
+
+
+def test_self_rule_is_a_scale_mixture(grids):
+    """self: (1 - alpha) L(mu, b) + alpha L(mu, gamma b), and its parameters get gradients."""
+    sizes, x, mu, scale = grids
+    cfg = {"alpha": 0.1, "gamma": 0.5, "rule": "self"}
+    dd_patch.CONFIG = cfg
+    dd_patch._ACTIVE = None
+    rate = dd_patch.dd_compute_rate(x, mu, scale)
+    lap = dd_patch._laplace_bin
+    p = 0.9 * lap(x, mu, scale) + 0.1 * lap(x, mu, 0.5 * scale)
+    assert torch.allclose(rate, -torch.log2(p.clamp_min(2**-16)), atol=1e-5)
+    learn = cfg | {"learn": ["alpha", "gate", "gamma"], "param_scale": 10.0}
+    dd_patch.CONFIG = learn
+    assert dd_patch._n_candidates(sizes, learn) == [1, 1, 1]
+    prm = dd_patch.DDParams(dd_patch._n_candidates(sizes, learn), learn)
+    dd_patch._ACTIVE = prm
+    learnt = dd_patch.dd_compute_rate(x, mu, scale)
+    assert torch.allclose(rate, learnt, atol=1e-5)
+    learnt.sum().backward()
+    assert prm.alpha_logit.grad.abs().sum() > 0 and prm.log_gamma.grad.abs().sum() > 0
+
+
+def test_unknown_rule_is_refused():
+    with pytest.raises(ValueError):
+        dd_patch.enable({"alpha": 0.1, "gamma": 0.5, "rule": "rand"})

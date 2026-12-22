@@ -1,0 +1,26 @@
+# E0015: controls for the DD fine-tune gains of E0006 (same start states, same protocol).
+# rand8-learn: the s32 mixture with its candidates drawn at random (no retrieval), uniform weights.
+# self-learn:  no dictionary at all, a second Laplace at the ARM mean with width gamma * b
+#              (a two-scale mixture), with the same learnable alpha / gate / gamma (30 numbers).
+# Compared with j0p / w2-learn / s32-learn of E0006 at lambda = 1e-3 (pooled by
+# summarize_finetune.py outputs/E0006/results.csv outputs/E0015/results.csv).
+exp_id: E0015
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+variants:
+  - name: rand8-learn  # 8 random causal references within r=32 (fixed seed), uniform weights
+    dd: {alpha: 0.05, rule: random, radius: 32, k: 8, refresh: 200, seed: 0,
+         value: raw, weight: uniform, T: 1.0, gamma: 0.5,
+         learn: [alpha, gate, gamma], param_scale: 20.0}
+  - name: self-learn   # (1 - a) L(mu, b) + a L(mu, gamma b): the mixture form without a dictionary
+    dd: {alpha: 0.05, rule: self, gamma: 0.5,
+         learn: [alpha, gate, gamma], param_scale: 20.0}
+n_workers: 1
+threads_per_job: 4
+wandb_mode: null

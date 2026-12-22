@@ -159,7 +159,7 @@ def main() -> None:
     n_train = sum(p.numel() for p in frame_encoder.parameters() if p.requires_grad)
     record["n_trainable"] = n_train
 
-    search = bool(dd) and dd.get("rule", "window") == "search"
+    search = bool(dd) and dd.get("rule", "window") in ("search", "random")
     model = frame_encoder
     if not (args.no_compile or search):
         torch._dynamo.reset()

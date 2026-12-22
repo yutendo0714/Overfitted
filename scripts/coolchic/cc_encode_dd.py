@@ -27,7 +27,7 @@ def main() -> None:
     if dd and float(dd.get("alpha", 0)) > 0:
         dd_patch.enable(dd)
         print(f"[cc_encode_dd] Dynamic Dictionary rate enabled: {dd}", flush=True)
-        if dd.get("rule", "window") == "search" or dd.get("no_compile"):
+        if dd.get("rule", "window") in ("search", "random") or dd.get("no_compile"):
             import torch
 
             torch.compile = lambda model=None, *a, **k: model  # search is not compile friendly

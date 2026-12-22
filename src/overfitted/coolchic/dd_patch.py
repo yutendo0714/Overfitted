@@ -18,6 +18,12 @@ scale = gamma * b of the coded symbol), grids ("all" or list of Cool-chic grid i
           candidate positions are held between refreshes, their values stay differentiable).
           At evaluation (no grad) the search is redone whenever the latents changed.
           torch.compile must be disabled for "search" (cc_encode_dd.py does it).
+          Controls with the same mixture machinery (E0015):
+          "random": k random causal offsets within `radius` per position, drawn from a fixed
+          seed (cfg "seed", default 0) so the decoder could draw the same; distance = spatial
+          distance (only used with weight "exp"). Same caching as "search", no compile.
+          "self": no dictionary, one component L(mu, gamma * b) at the ARM mean, i.e. a
+          two-scale mixture of the ARM distribution with the same alpha / gate / gamma.
 Only the rate model changes: the bitstream written by cc_encode.py stays ARM-only, so its file
 size is the ARM rate of the DD-trained latents; the encoder TSV reports the DD (ideal) rate.
 
@@ -211,6 +217,8 @@ def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict, i: int) -> Tenso
 
 
 _CACHE: dict[int, tuple] = {}  # grid index -> (fingerprint, q, valid, dist, r)
+SEARCHED = ("search", "random")  # rules whose candidate positions are cached between refreshes
+RULES = ("window", *SEARCHED, "self")
 _TRAIN_STEP = 0
 TEMPLATE_OFFSETS = [(0, -1), (-1, 0), (-1, -1), (-1, 1)]
 
@@ -230,6 +238,15 @@ def _search(grids_r: list[Tensor], i: int, cfg: dict):
     offs = causal_offsets(w, int(cfg["radius"]))
     if not offs:
         return None
+    if cfg.get("rule") == "random":
+        from ..dd.causal import random_offsets
+
+        gath = Gatherer((h, w), offs, g.device)
+        gen = torch.Generator().manual_seed(int(cfg.get("seed", 0)) + 1009 * i)
+        idx = random_offsets(gath, int(cfg["k"]), gen)
+        q, valid = gath.flat_index(idx)
+        d_sp = torch.tensor([math.hypot(dy, dx) for dy, dx in offs], device=g.device)
+        return q, valid, d_sp[idx.clamp_min(0)], gath.r
     feats = []
     key = cfg.get("key", "coarse+tmpl")
     if "coarse" in key:
@@ -312,7 +329,8 @@ def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
         return _ORIGINAL(x, expectation, scale)
     global _TRAIN_STEP
     grids = CONFIG.get("grids", "all")
-    search = CONFIG.get("rule", "window") == "search"
+    rule = CONFIG.get("rule", "window")
+    search = rule in SEARCHED
     if search:
         offs = [0]
         for h, w in _SIZES:
@@ -326,9 +344,13 @@ def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
         n = h * w
         xi, mi, si = (v[ptr : ptr + n].view(h, w) for v in (x, expectation, scale))
         cand = None
-        if (grids == "all" or i in grids) and search:
+        on = grids == "all" or i in grids
+        if on and search:
             cand = _search_candidates(xi, mi, si, i, grids_r)
-        if (grids == "all" or i in grids) and not search:
+        elif on and rule == "self":
+            one = torch.ones_like(xi)[None]
+            cand = (mi[None], mi[None], si[None], one, torch.zeros_like(one))
+        if on and rule == "window":
             out.append(_grid_rate(xi, mi, si, CONFIG, i).reshape(-1))
         elif cand is not None:
             p_arm = _laplace_bin(xi, mi, si)
@@ -344,6 +366,8 @@ def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
 def enable(cfg: dict) -> None:
     """Patch Cool-chic (call after import_coolchic(), before building the encoder)."""
     global CONFIG, _ORIGINAL
+    if cfg.get("rule", "window") not in RULES:
+        raise ValueError(f"unknown DD rule {cfg.get('rule')!r}, expected one of {RULES}")
     import coolchic.component.core.arm as arm_mod
     import coolchic.component.core.coolchic as cc_mod
     import coolchic.nnquant.rdoq as rdoq_mod
@@ -401,10 +425,11 @@ def _n_candidates(sizes: list[tuple[int, int]], cfg: dict) -> list[int]:
     grids = cfg.get("grids", "all")
     out = []
     for i, (_, w) in enumerate(sizes):
-        n = len(causal_offsets(w, int(cfg["radius"])))
+        rule = cfg.get("rule", "window")
+        n = 1 if rule == "self" else len(causal_offsets(w, int(cfg.get("radius", 0))))
         if grids != "all" and i not in grids:
             n = 0
-        elif cfg.get("rule", "window") == "search" and n:
+        elif rule in SEARCHED and n:
             n = int(cfg["k"])
         out.append(n)
     return out
