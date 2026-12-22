@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0034](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0034) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`) |
+| コード | commit `9550065` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/dd/E0034_sparse-dd.yaml`](../../configs/dd/E0034_sparse-dd.yaml) |
 | コマンド | `python scripts/dd/sparse_dd.py configs/dd/E0034_sparse-dd.yaml` (CPU、tmux の `E0034-sparse`) |
 | 出力 | `outputs/E0034/fc8/rows.csv` |
