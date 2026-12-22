@@ -5,9 +5,9 @@
 | ID | E0001 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0001](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0001) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `ff1707e` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0001_kodak-baseline.yaml`](../../configs/coolchic/E0001_kodak-baseline.yaml) |
 | コマンド | `scripts/tmux/run.sh E0001-baseline python scripts/coolchic/encode_batch.py configs/coolchic/E0001_kodak-baseline.yaml` |
 | 出力 | `outputs/E0001/kodak/<stem>/lmbda-<λ>/` (cc_encode の workdir 一式 + `encode.log`, `train_curve.csv`)、一覧は `outputs/E0001/results.csv` |

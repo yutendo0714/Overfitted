@@ -67,3 +67,21 @@ torch の固定を外すときは要確認。
 - `n_itr` は warm-up を含む総数 (2000 なら warm-up 350 + 本学習 1150 + hard-round 500)。intra プリセットは 2000 以上が必要。
 - 2k iteration でも公開 RD 点 (`results/v5.0`、取得時の `n_itr` は不明) にかなり近い:
   kodim01 は 32.31 dB / 0.827 bpp (公開値 32.35 dB / 0.772 bpp)、CLIC 画像は 33.74 dB / 0.479 bpp (公開値 33.88 dB / 0.453 bpp)。
+
+## 同時実行と CUDA MPS (2026-12-22)
+
+Cool-chic 5.0.1 (HOP、Kodak 768×512、λ=1e-3) の学習部分の速度。1 プロセスあたりの ms/iteration で示す。
+
+| 実行方法 | 1 プロセスあたり | 1 ジョブあたりの実効値 |
+|---|---|---|
+| 1 プロセス (P00) | 14.5 ms/it | 14.5 ms/it |
+| 4 プロセス、MPS なし | 86 ms/it | 21.5 ms/it (遅くなる) |
+| 4 プロセス、MPS あり | 60 ms/it | 15 ms/it |
+
+- 学習は Cool-chic 側で `torch.compile(mode="reduce-overhead")` と TF32 が有効になっている。1 プロセスで GPU の処理量は頭打ちになる。
+- MPS なしで同時に走らせると、GPU の時分割のせいで合計の処理量が落ちる。
+- MPS ありなら学習部分は 1 プロセスと同等になる。量子化・RDOQ・ビットストリーム化 (CPU 側、1 ジョブ約 30 s) が重なる分だけ得をするので、バッチは MPS + 4 並列で回す。
+- MPS の起動: `nvidia-cuda-mps-control -d`。停止: `echo quit | nvidia-cuda-mps-control`。
+  起動後に始めた CUDA プロセスは自動で MPS 経由になる。再起動後は手動で起動し直す必要がある。
+- 実行中のバッチ (`scripts/coolchic/encode_batch.py`) を止めるときは、tmux のウィンドウで Ctrl-C を押すか、ドライバの python プロセスに SIGTERM を送る。
+  ドライバが子の cc_encode.py をすべて止める。

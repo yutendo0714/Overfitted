@@ -10,6 +10,12 @@ Overfitted Image Compression (画像ごとに過学習させるニューラル�
 - 秘密情報 (`.env` の HF_TOKEN など) をコミットしたり、ドキュメントやログに書いたりしない。
 - データ、`outputs/`、`logs/`、`wandb/`、チェックポイント、`third_party/` の中身はコミットしない。
 
+## 研究の進め方
+
+- 主軸は Dynamic Dictionary の OIC への適用 (トップダウン)。Cool-chic の挙動の分析から仮説を作るボトムアップも並走させる ([docs/overview.md](docs/overview.md) §6)。
+- 理論上だめそうな手法でも、実際には効くことがある。可能性を早くに捨てず、仮説を幅広く立てて、適切な実験で一つずつ検証する。
+- 効いた・効かなかったで終わらせず、理由まで分解して次の仮説につなげる。対照実験 (ランダム参照、パラメトリックな対照、oracle の上限) を必ず置く。
+
 ## 環境
 
 - `source scripts/activate.sh`: venv (Python 3.12.13 / pyenv)、`.env`、`OVF_*` 変数をまとめて設定する
