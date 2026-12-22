@@ -1,0 +1,54 @@
+# E0031: Kodak's 18 + the first 32 of E0030's order.
+_base_: E0031_corpus-head.yaml
+name: n50
+train_states:
+  - outputs/E0001/kodak/kodim02/lmbda-0.001
+  - outputs/E0001/kodak/kodim04/lmbda-0.001
+  - outputs/E0001/kodak/kodim05/lmbda-0.001
+  - outputs/E0001/kodak/kodim06/lmbda-0.001
+  - outputs/E0001/kodak/kodim07/lmbda-0.001
+  - outputs/E0001/kodak/kodim09/lmbda-0.001
+  - outputs/E0001/kodak/kodim10/lmbda-0.001
+  - outputs/E0001/kodak/kodim11/lmbda-0.001
+  - outputs/E0001/kodak/kodim12/lmbda-0.001
+  - outputs/E0001/kodak/kodim14/lmbda-0.001
+  - outputs/E0001/kodak/kodim15/lmbda-0.001
+  - outputs/E0001/kodak/kodim16/lmbda-0.001
+  - outputs/E0001/kodak/kodim17/lmbda-0.001
+  - outputs/E0001/kodak/kodim18/lmbda-0.001
+  - outputs/E0001/kodak/kodim20/lmbda-0.001
+  - outputs/E0001/kodak/kodim21/lmbda-0.001
+  - outputs/E0001/kodak/kodim22/lmbda-0.001
+  - outputs/E0001/kodak/kodim24/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-steven-lewis-555-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0076-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0723-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0289-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-ricardo-gomez-angel-180819-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-charles-forerunner-378-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-delfi-de-la-rua-85106-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-leeroy-653-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0774-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-verne-ho-26451-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0431-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0098-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0266-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-jon-flobrant-32821-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0517-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-picseli-6726-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-charles-s-524-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-andre-spieker-238-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0415-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-dmitrii-medvedev-100580-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0701-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0748-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-modestas-urbonas-14752-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-paul-jarvis-19-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-karl-fredrickson-35017-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0777-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0151-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0311-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0143-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-joschko-hammermann-2224-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0102-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-rowan-heuvel-20502-crop/lmbda-0.001

@@ -1,0 +1,23 @@
+# E0031: n18 with E0026's 131072 symbols per state (does 65536 lose anything?).
+_base_: E0031_corpus-head.yaml
+name: n18-131k
+train_per_state: 131072
+train_states:
+  - outputs/E0001/kodak/kodim02/lmbda-0.001
+  - outputs/E0001/kodak/kodim04/lmbda-0.001
+  - outputs/E0001/kodak/kodim05/lmbda-0.001
+  - outputs/E0001/kodak/kodim06/lmbda-0.001
+  - outputs/E0001/kodak/kodim07/lmbda-0.001
+  - outputs/E0001/kodak/kodim09/lmbda-0.001
+  - outputs/E0001/kodak/kodim10/lmbda-0.001
+  - outputs/E0001/kodak/kodim11/lmbda-0.001
+  - outputs/E0001/kodak/kodim12/lmbda-0.001
+  - outputs/E0001/kodak/kodim14/lmbda-0.001
+  - outputs/E0001/kodak/kodim15/lmbda-0.001
+  - outputs/E0001/kodak/kodim16/lmbda-0.001
+  - outputs/E0001/kodak/kodim17/lmbda-0.001
+  - outputs/E0001/kodak/kodim18/lmbda-0.001
+  - outputs/E0001/kodak/kodim20/lmbda-0.001
+  - outputs/E0001/kodak/kodim21/lmbda-0.001
+  - outputs/E0001/kodak/kodim22/lmbda-0.001
+  - outputs/E0001/kodak/kodim24/lmbda-0.001

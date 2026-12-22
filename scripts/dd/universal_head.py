@@ -43,10 +43,16 @@ from overfitted.utils.runs import start_run
 
 
 def workdirs(patterns: list[str]) -> list[str]:
+    """Finished states matching the patterns; a pattern without wildcards must be finished
+    (e.g. a training state whose encode is still running is an error, not silently left out)."""
     out = []
     for pattern in patterns:
-        out += sorted(glob.glob(str(PROJECT_ROOT / pattern)))
-    return [w for w in out if glob.glob(f"{w}/*results_decoder.tsv")]
+        found = sorted(glob.glob(str(PROJECT_ROOT / pattern)))
+        done = [w for w in found if glob.glob(f"{w}/*results_decoder.tsv")]
+        if not done and not any(ch in pattern for ch in "*?["):
+            raise FileNotFoundError(f"not a finished state: {pattern}")
+        out += done
+    return out
 
 
 def load(wd: str, cfg: dict, device: str):
