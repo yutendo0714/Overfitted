@@ -112,9 +112,51 @@ class Candidates:
     valid: Tensor  # [K, H, W]
 
 
+HASH_TEMPLATES = {  # causal neighbours whose values must match exactly (rule kind "hash")
+    "2": [(0, -1), (-1, 0)],
+    "4": [(0, -1), (-1, 0), (-1, -1), (-1, 1)],
+    "6": [(0, -1), (-1, 0), (-1, -1), (-1, 1), (0, -2), (-2, 0)],
+}
+
+
+def hash_candidates(gi: GridInputs, rule: dict) -> Candidates | None:
+    """The k most recent earlier positions (raster order) whose causal template (rule
+    "template": 2, 4 or 6 neighbours, default 4) has exactly the same values, anywhere in the
+    causal past. A decoder finds them with a hash chain at O(k) per symbol (as LZ77), whatever
+    the distance (E0025). dist = log2(1 + spatial distance), for the weights and features."""
+    h, w = gi.shape
+    n, k = h * w, int(rule["k"])
+    offs = HASH_TEMPLATES[str(rule.get("template", "4"))]
+    g = Gatherer((h, w), offs, gi.t.device)
+    vals, valid = g.gather({"y": gi.t}, g.all_offsets())
+    tm = torch.where(valid, vals["y"], torch.zeros_like(vals["y"])).round().long().flatten(1)
+    _, key = torch.unique(tm, dim=1, return_inverse=True)  # [N] template id
+    idx = torch.arange(n, device=gi.t.device)
+    order = torch.argsort(key * n + idx)  # grouped by template, raster order inside a group
+    sk = key[order]
+    q = torch.full((k, n), -1, dtype=torch.long, device=gi.t.device)
+    for j in range(1, k + 1):  # the j-th previous member of the group: an earlier position
+        same = torch.zeros_like(sk, dtype=torch.bool)
+        same[j:] = sk[j:] == sk[:-j]
+        prev = torch.full_like(order, -1)
+        prev[j:] = order[:-j]
+        q[j - 1, order] = torch.where(same, prev, torch.full_like(prev, -1))
+    ok = q >= 0
+    qq = q.clamp_min(0)
+    dy = idx.div(w, rounding_mode="floor")[None] - qq.div(w, rounding_mode="floor")
+    dx = (idx % w)[None] - qq % w
+    dist = torch.where(ok, torch.log2(1 + torch.sqrt((dy * dy + dx * dx).float())), torch.inf)
+    flat = {"y": gi.t.flatten(), "mu": gi.mu.flatten(), "b": gi.b.flatten()}
+    zero = torch.zeros_like(gi.t.flatten())[qq]
+    out = {name: torch.where(ok, v[qq], zero).view(k, h, w) for name, v in flat.items()}
+    return Candidates(rule["name"], q.view(k, h, w), dist.view(k, h, w), out, ok.view(k, h, w))
+
+
 def gather_candidates(gi: GridInputs, rule: dict, seed: int = 0) -> Candidates | None:
     h, w = gi.shape
     kind = rule["kind"]
+    if kind == "hash":
+        return hash_candidates(gi, rule)
     offs = causal_offsets(w, int(rule["radius"]))
     if not offs:
         return None
