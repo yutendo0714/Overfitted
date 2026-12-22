@@ -1,0 +1,22 @@
+# E0040: the shared DD heads of E0035 (E0037's sparse fbg, E0026's dense densefb; trained on
+# E0001's 10k-itr states) on the 100k-itr HOP states, fixed latents: a quick read of H-I2 before
+# the fine-tunes. The same heads on E0001's 10k states are in outputs/E0037/eval/rows.csv.
+# (docs/experiments/E0040_converged-baseline.md, scripts/dd/sparse_dd.py)
+exp_id: E0040
+name: fixed-latent
+device: cpu
+seed: 0
+heads:
+  - {name: fbg-s0_fc8, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s0_fc32, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg-s1_fc8, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s1_fc32, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg-s2_fc8, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s2_fc32, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: densefb-s0_fc8, path: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: densefb-s1_fc8, path: outputs/E0026/feedback-s1/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: densefb-s2_fc8, path: outputs/E0026/feedback-s2/heads/s8-tmpl-fb_mixr-fc8.pt}
+states:
+  - outputs/E0040/kodak/*/hop/rep0/lmbda-0.001
+fractions: [0.3]
+b_thresholds: [-3.0]
