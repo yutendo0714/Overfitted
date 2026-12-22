@@ -8,7 +8,7 @@ gain remains, for which fraction of the symbols (that is, of the DD's decoder co
 cfg: exp_id, name, heads (paths of universal_head.py checkpoints), states (patterns of test
 states), device, fractions (kept fractions for the ranked rules), seed, and optionally
 b_thresholds: fixed thresholds tau on log2(b) (rule "b>tau": what a decoder would use; the kept
-fraction then differs between images).
+fraction then differs between images; "tmpl&b>tau": also skip the all-zero templates).
 
 Per state and head, the bits saved by the head over the ARM are computed per symbol (main grids,
 the head's own candidates, value, T and feedback, as in universal_head.py). The symbols are then
@@ -135,15 +135,19 @@ def main() -> None:
                         base | {"rule": rule, "kept": f, "gain_kept": kept_gain(saved, order, f)}
                     )
             for tau in c.get("b_thresholds") or []:
-                keep = torch.log2(s.b) > float(tau)
-                rows.append(
-                    base
-                    | {
-                        "rule": f"b>{float(tau):g}",
-                        "kept": float(keep.double().mean()),
-                        "gain_kept": float(saved[keep].sum()) / total,
-                    }
-                )
+                over = torch.log2(s.b) > float(tau)
+                for rule, keep in (
+                    (f"b>{float(tau):g}", over),
+                    (f"tmpl&b>{float(tau):g}", over & ~tz),
+                ):
+                    rows.append(
+                        base
+                        | {
+                            "rule": rule,
+                            "kept": float(keep.double().mean()),
+                            "gain_kept": float(saved[keep].sum()) / total,
+                        }
+                    )
             f_tz = float((~tz).double().mean())
             rows.append(
                 base
