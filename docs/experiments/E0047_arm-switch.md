@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0047](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0047) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/shared_arm_patch.py` (切り替えのモード) |
+| コード | commit `7269505` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/shared_arm_patch.py` (切り替えのモード) |
 | 設定 | [`configs/coolchic/E0047_arm-switch.yaml`](../../configs/coolchic/E0047_arm-switch.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0047_arm-switch.yaml` (tmux の `E0047-arm-switch`)。集計は `python scripts/arm/encode_table.py --exp E0047 --lmbda 0.02` |
 | 出力 | `outputs/E0047/kodak/<画像>/<変種>/rep0/lmbda-<λ>/`、`outputs/E0047/results.csv` |
