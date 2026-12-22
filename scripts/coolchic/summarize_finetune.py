@@ -3,10 +3,16 @@
 
     python scripts/coolchic/summarize_finetune.py outputs/E0006/results.csv [--ref j0p]
 
-For every state (image x lambda) the RD-cost change dJ (end vs the quantized start, %) of each
-variant is compared with the mean dJ of the reference seeds. The noise of a paired difference
-is estimated from the reference seeds: sd(seed0 - seed1) / sqrt(2) per run.
-Prints per-state rows, then mean / median / win count per variant and per lambda, and the
+For every state (image x lambda) the RD-cost change of each variant is compared with the mean
+of the reference seeds, at two points:
+  float      J of the float networks at the end of the fine-tune vs the float start (dJf). The
+             primary metric: Cool-chic's NN quantization picks discrete quantization steps, which
+             moves the NN rate by ~0.002 bpp between otherwise identical runs (seed pairs differ
+             by ~0.5 pt after quantization but < 0.01 pt before it).
+  quantized  J after quantize_model + rdoq_model vs the quantized start (dJ), the deployable one.
+For DD variants "(arm)" is the same latents and networks coded with the plain ARM.
+The noise of a paired difference is estimated from the reference seeds: sd(seed0 - seed1) /
+sqrt(2) per run. Prints per-state rows, mean / median / wins per variant and lambda, and the
 mean learnt DD mixture weights per grid.
 """
 
@@ -28,17 +34,31 @@ def main() -> None:
     args = ap.parse_args()
     df = pd.read_csv(args.results)
     df = df.drop_duplicates(subset=["stem", "lmbda", "variant", "seed"], keep="last")
-    ref = df[df.variant == args.ref]
-    ref_mean = ref.groupby(["stem", "lmbda"]).dJ_pct.mean()
-    pairs = ref.pivot_table(index=["stem", "lmbda"], columns="seed", values="dJ_pct")
+    has_dd = df["end_float_dd_J"].notna() if "end_float_dd_J" in df else False
+    end_f = df["end_float_arm_J"].where(~has_dd, df.get("end_float_dd_J"))
+    df["dJf_pct"] = 100.0 * (end_f / df["start_float_arm_J"] - 1.0)
+    df["dJf_arm_pct"] = 100.0 * (df["end_float_arm_J"] / df["start_float_arm_J"] - 1.0)
+    for metric, arm_metric, title in (
+        ("dJf_pct", "dJf_arm_pct", "float networks (primary)"),
+        ("dJ_pct", "dJ_arm_pct", "after NN quantization"),
+    ):
+        print(f"\n===== {title}: {metric} =====")
+        report(df, args.ref, metric, arm_metric)
+    report_dd_params(df, args.ref)
+
+
+def report(df: pd.DataFrame, ref_name: str, metric: str, arm_metric: str) -> None:
+    ref = df[df.variant == ref_name]
+    ref_mean = ref.groupby(["stem", "lmbda"])[metric].mean()
+    pairs = ref.pivot_table(index=["stem", "lmbda"], columns="seed", values=metric)
     if pairs.shape[1] >= 2:
         d = (pairs.iloc[:, 0] - pairs.iloc[:, 1]).dropna()
         noise = d.std() / math.sqrt(2) if len(d) > 1 else float("nan")
         print(
-            f"reference {args.ref}: {len(d)} seed pairs, |seed0 - seed1| mean "
-            f"{d.abs().mean():.3f} pt, per-run noise sd ~ {noise:.3f} pt of dJ"
+            f"reference {ref_name}: {len(d)} seed pairs, |seed0 - seed1| mean "
+            f"{d.abs().mean():.3f} pt, per-run noise sd ~ {noise:.3f} pt"
         )
-    variants = [v for v in df.variant.unique() if v != args.ref]
+    variants = [v for v in df.variant.unique() if v != ref_name]
     print(
         f"\n{'stem':>10} {'lmbda':>7} {'ref dJ%':>8} "
         + " ".join(f"{v + ' -ref':>16} {'(arm)':>7}" for v in variants)
@@ -51,12 +71,12 @@ def main() -> None:
             if row.empty:
                 line += f"{'-':>16} {'-':>7} "
                 continue
-            dv = float(row.dJ_pct.iloc[-1]) - r
-            da = float(row.dJ_arm_pct.iloc[-1]) - r
+            dv = float(row[metric].iloc[-1]) - r
+            da = float(row[arm_metric].iloc[-1]) - r
             diffs[v].append((lmbda, dv, da))
             line += f"{dv:>+16.3f} {da:>+7.2f} "
         print(line)
-    print("\nvariant - reference, in points of dJ% (negative = the variant lowers the RD cost)")
+    print(f"\nvariant - reference, points of {metric} (negative: lower RD cost than reference)")
     for v in variants:
         vals = [x[1] for x in diffs[v]]
         arms = [x[2] for x in diffs[v]]
@@ -71,6 +91,10 @@ def main() -> None:
         for lm in sorted({x[0] for x in diffs[v]}, reverse=True):
             sub = [x[1] for x in diffs[v] if x[0] == lm]
             print(f"  {'':>14}  lmbda {lm:g}: mean {stats.mean(sub):+.3f} (n={len(sub)})")
+
+
+def report_dd_params(df: pd.DataFrame, ref_name: str) -> None:
+    variants = [v for v in df.variant.unique() if v != ref_name]
     alpha_cols = [c for c in df.columns if c.startswith("dd_alpha_g")]
     if alpha_cols:
         print("\nmean learnt alpha (at b = 1) / gamma / slope per grid")
