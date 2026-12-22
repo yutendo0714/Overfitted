@@ -5,10 +5,10 @@
 | ID | E0023 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | queued |
 | wandb | [group E0023](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0023) |
-| コード | commit `-` (branch `-`) |
-| 設定 | [`configs/coolchic/E0023_dd-finetune-universal-kodak.yaml`](../../configs/coolchic/E0023_dd-finetune-universal-kodak.yaml) |
+| コード | commit `d80b414` (branch `phase/P01-dd-headroom`) |
+| 設定 | [`configs/coolchic/E0023_dd-finetune-universal-kodak.yaml`](../../configs/coolchic/E0023_dd-finetune-universal-kodak.yaml)、大きい画像は `-div2k.yaml`・`-clic.yaml` |
 | コマンド | `python scripts/coolchic/finetune_batch.py configs/coolchic/E0023_dd-finetune-universal-kodak.yaml` (tmux の `E0023-kodak`、E0010-finetune のあと) |
 | 出力 | `outputs/E0023/results.csv` |
 
@@ -35,7 +35,7 @@ E0022 では、他の画像 (Kodak 18 枚) で学習した共有ヘッド (s32 m
   - bias を合わせる効果。s32-univ-bias の正味 (4 個 = 40 bit) − s32-univ。
   - λ による違い。ヘッドは λ=1e-3 の潜在だけで学習した。λ=4e-3 はその外への転移になる。
   - DD で学習した潜在を ARM だけで符号化したときの悪化 (dJ_arm)。
-- 大きい画像 (E0013 の状態、E0013 の j0p が基準) は、E0013 のキューのあとに別の設定で回す。
+- 大きい画像 (E0013 の状態 6 枚、λ=1e-3、E0013 の j0p が基準) は、E0013 のキューのあとに回す (tmux の `E0023-large`)。変種は s32-univ と s32-univ-bias。
 
 ## 方法・設定
 

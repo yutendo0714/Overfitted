@@ -43,7 +43,8 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0019](../experiments/E0019_learned-gate.md) | 固定潜在で、画像ごとに門を学習する | H-LG1 支持。連続的な特徴量の門は辞書に固有の利得を倍以上にする |
 | [E0020](../experiments/E0020_dd-finetune-featgate.md) | fine-tune の DD に特徴量の門を入れる | H-FG。E0010 の後に実行 |
 | [E0021](../experiments/E0021_dictionary-structure.md) | Gate B: 辞書の混合とパラメトリックな対照 (同じ入力) | Q2: 構造に価値はない (mixr ≈ param2)。価値は参照の情報 |
-| [E0022](../experiments/E0022_universal-head.md) | 画像をまたいで共有するヘッド (他の画像で学習、デコーダに固定) | 走行中 |
+| [E0022](../experiments/E0022_universal-head.md) | 画像をまたいで共有するヘッド (他の画像で学習、デコーダに固定) | 転移する。Kodak で費用ゼロ −0.38% (画像ごとの最良の正味の約 2 倍)、大きい画像で画像ごとの 79% |
+| [E0023](../experiments/E0023_dd-finetune-universal.md) | 共有ヘッドを fine-tune の DD に入れる | 待ち行列 |
 
 Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
 そこで本フェーズの中で、利得の出どころ (E0015)、画像による違い (E0009・E0010・E0013)、共適応の伸び (E0012) まで調べている。
