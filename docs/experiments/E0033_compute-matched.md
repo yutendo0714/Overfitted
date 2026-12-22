@@ -5,7 +5,7 @@
 | ID | E0033 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | queued (E0030 の符号化 3 本のあと) |
+| 状態 | running (04:20 開始) |
 | wandb | [group E0033](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0033) |
 | コード | commit `0f16932` (branch `phase/P01-dd-headroom`)。encode_batch の variants が dec_cfg・extra_args を持てるようにした。hop-dd-sparse は commit `43a6a2a` で追加 (開始前) |
 | 設定 | [`configs/coolchic/E0033_compute-matched.yaml`](../../configs/coolchic/E0033_compute-matched.yaml) |

@@ -51,7 +51,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0027](../experiments/E0027_head-adaptation.md) | 共有ヘッドを画像ごとに合わせて送る (bias・全 bias・最後の層・全部) | 元が取れるのは大きい自己相似の画像だけ。Kodak では 0.01 pt |
 | [E0028](../experiments/E0028_head-data.md) | 共有ヘッドの学習データの量と種類 | 枚数で伸びが抑えられている (fc32: 9 枚 −0.28% → 18 枚 −0.44%)。大きさは効かない |
 | [E0029](../experiments/E0029_image-codes.md) | 画像ごとのコード (auto-decoder) | 効かない。Kodak での画像ごとの利得は、ほぼ全部が当てはめ (半分で学習・半分で測ると +1.41%) |
-| [E0030](../experiments/E0030_train-corpus.md) | 共有ヘッドの学習用の画像 64 枚 (DIV2K・CLIC の train) を符号化 | 走行中 |
+| [E0030](../experiments/E0030_train-corpus.md) | 共有ヘッドの学習用の画像 64 枚 (DIV2K・CLIC の train) を符号化 | 完了。bpp・PSNR は Kodak と同じ範囲 |
 | [E0031](../experiments/E0031_corpus-head.md) | 学習画像 18 → 82 枚での共有ヘッドの伸び (seed 3 本) | 待ち |
 | [E0032](../experiments/E0032_candidate-inputs.md) | 候補ごとの入力 (候補自身の幅、空間距離) | 空間距離が大きい画像で −0.10 pt (3 seed)。共有ヘッドの seed の揺れは Kodak 0.01〜0.02 pt |
 | [E0033](../experiments/E0033_compute-matched.md) | 計算量を合わせた対照 (VHOP、大きい ARM、HOP + DD を最初から符号化) | 待ち |

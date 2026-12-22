@@ -5,7 +5,7 @@
 | ID | E0031 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | queued (E0030 の符号化 2 本のあと) |
+| 状態 | running (04:20 開始、GPU) |
 | wandb | [group E0031](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0031) |
 | コード | commit `ba0cda6` 以降 (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/dd/E0031_corpus-head.yaml`](../../configs/dd/E0031_corpus-head.yaml) (n82)、同 `-n18`・`-n34`・`-n50`・`-c18`・`-c64.yaml` |
