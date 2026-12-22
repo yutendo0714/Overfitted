@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | planned |
 | wandb | [group E0039](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0039) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `2c2cf42` (branch `phase/P01-dd-headroom`)。E0037 と同じコード (探索の半径は規則の `radius`) |
 | 設定 | [`E0039_sparse-radius.yaml`](../../configs/dd/E0039_sparse-radius.yaml)、評価 [`E0039_sparse-radius-eval.yaml`](../../configs/dd/E0039_sparse-radius-eval.yaml) |
 | コマンド | `universal_head.py configs/dd/E0039_sparse-radius.yaml seed=<s> name=radius-s<s>` (tmux の `E0039-sparse-radius`、E0038 のあと GPU)、そのあと `sparse_dd.py configs/dd/E0039_sparse-radius-eval.yaml` (`E0039-eval`、CPU) |
 | 出力 | `outputs/E0039/` |
