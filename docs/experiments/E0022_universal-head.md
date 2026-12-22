@@ -5,9 +5,9 @@
 | ID | E0022 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | queued |
 | wandb | [group E0022](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0022) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `5e2fe43` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/dd/E0022_universal-head.yaml`](../../configs/dd/E0022_universal-head.yaml) |
 | コマンド | `python scripts/dd/universal_head.py configs/dd/E0022_universal-head.yaml` (tmux の `E0022-universal`、E0021-structure のあと) |
 | 出力 | `outputs/E0022/universal/rows.csv` (評価する状態ごとに `parts/`、学習したヘッドは `heads/`) |
