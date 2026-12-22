@@ -113,7 +113,7 @@ def search_topk(
     *,
     chunk: int | None = None,
     tie_eps: float = 1e-4,
-    max_elems: int = 2**26,
+    max_elems: int = 2**24,
 ) -> tuple[Tensor, Tensor]:
     """For each position, the K offsets whose feature vector is closest (squared L2) to its own.
 
@@ -126,7 +126,9 @@ def search_topk(
     fp = torch.stack([_pad(f, gatherer.r, 0.0).flatten() for f in feat])  # [D, HpWp]
     center = feat.reshape(d_dim, 1, gatherer.h, gatherer.w)
     m = len(gatherer.offsets)
-    if chunk is None:  # keep [chunk, H, W] temporaries around max_elems elements
+    # keep [chunk, H, W] temporaries around max_elems elements (2**24: a few hundred MB peak,
+    # so that the search can share the GPU with several Cool-chic encodes)
+    if chunk is None:
         chunk = max(1, max_elems // (gatherer.h * gatherer.w))
     inf = torch.tensor(float("inf"), device=feat.device)
     best_d = torch.full((k, gatherer.h, gatherer.w), float("inf"), device=feat.device)

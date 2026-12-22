@@ -116,9 +116,9 @@ def run_encode(job: EncodeJob, threads: int | None = None) -> dict:
     return {"returncode": rc, "wall_s": time.perf_counter() - t0}
 
 
-def _read_ws_table(path: Path) -> list[dict]:
+def _read_ws_table(path: str | Path) -> list[dict]:
     """Read a whitespace-separated table with a header line (Cool-chic's *.tsv files)."""
-    lines = [ln.split() for ln in path.read_text().splitlines() if ln.strip()]
+    lines = [ln.split() for ln in Path(path).read_text().splitlines() if ln.strip()]
     header, rows = lines[0], lines[1:]
     return [dict(zip(header, row, strict=False)) for row in rows]
 
