@@ -1,0 +1,23 @@
+# E0005: learned upper-bound probe on fixed latents (docs/experiments/E0005_learned-probe-fixed-latent.md)
+exp_id: E0005
+name: dev-v1
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-*
+  - outputs/E0001/kodak/kodim03/lmbda-*
+  - outputs/E0001/kodak/kodim08/lmbda-*
+  - outputs/E0001/kodak/kodim13/lmbda-*
+  - outputs/E0001/kodak/kodim19/lmbda-*
+  - outputs/E0001/kodak/kodim23/lmbda-*
+probes:
+  # in-sample (same symbols, parameters not charged): includes memorisation
+  - {name: base, mode: insample, groups: [base], hidden: 64, steps: 1500, lr: 3.0e-3}
+  - {name: ctx2-coarse, mode: insample, groups: [base, ctx, coarse], ctx_radius: 2, hidden: 64, steps: 1500, lr: 3.0e-3}
+  - {name: ctx4-coarse, mode: insample, groups: [base, ctx, coarse], ctx_radius: 4, hidden: 64, steps: 1500, lr: 3.0e-3}
+  # held-out 16x16 blocks, early stopping on the held-out half (optimistic for the corrector)
+  - {name: base, mode: holdout, groups: [base], hidden: 32, steps: 600, lr: 1.0e-3}
+  - {name: ctx4-coarse, mode: holdout, groups: [base, ctx, coarse], ctx_radius: 4, hidden: 32, steps: 600, lr: 1.0e-3}
+  - {name: ctx4-coarse-lookahd, mode: holdout, groups: [base, ctx, coarse, lookahd], ctx_radius: 4, hidden: 32, steps: 600, lr: 1.0e-3}
+  - {name: ctx4-coarse-dd, mode: holdout, groups: [base, ctx, coarse, dd], ctx_radius: 4, hidden: 32, steps: 600, lr: 1.0e-3}
+  - {name: ctx4-all-mix3, mode: holdout, groups: [base, ctx, coarse, lookahd, dd], ctx_radius: 4, hidden: 32, steps: 600, lr: 1.0e-3, n_mix: 3}
+  # sanity check: the probe must find structure when the ARM is replaced by a crude model
+  - {name: crude-ctx2-coarse, mode: holdout, crude: true, groups: [ctx, coarse], ctx_radius: 2, hidden: 32, steps: 1500, lr: 3.0e-3}

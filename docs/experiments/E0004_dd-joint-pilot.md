@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | planned |
 | wandb | [group E0004](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0004) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `1072a09` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0004_dd-joint-pilot.yaml`](../../configs/coolchic/E0004_dd-joint-pilot.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0004_dd-joint-pilot.yaml` (tmux の `P01-queue` で E0001 の開発用 6 枚の後に実行) |
 | 出力 | `outputs/E0004/kodak/<stem>/<variant>/rep<k>/lmbda-<λ>/`、一覧は `outputs/E0004/results.csv` |

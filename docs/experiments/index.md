@@ -11,3 +11,4 @@
 | [E0002](E0002_coolchic-rate-anatomy.md) | 2026-12-22 | P01 | Cool-chic の符号量内訳と ARM の当てはまりの分析 (ボトムアップ) | planned | - |
 | [E0003](E0003_dd-headroom-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在・追加学習なしの Dynamic Dictionary 余地調査 (B0–B6, Gate A) | planned | - |
 | [E0004](E0004_dd-joint-pilot.md) | 2026-12-22 | P01 | DD を潜在のレートに入れた共同 RD 最適化の小試験 (窓辞書 3 種 vs 対照) | planned | - |
+| [E0005](E0005_learned-probe-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在の予測可能性の上限: 学習した補正器 (同一記号 / 別ブロック) | planned | - |
