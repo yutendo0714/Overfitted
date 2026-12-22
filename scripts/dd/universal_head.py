@@ -141,6 +141,8 @@ def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict
                 "state_dict": model.state_dict(),
                 "d_train": d_train,
                 "train_stems": stems,
+                # what the candidates and the head's outputs mean (coolchic.dd_patch cfg "head")
+                "cfg": {k: cfg[k] for k in ("value", "T", "alpha0", "gamma0", "level_by")},
             },
             run.out_dir / "heads" / f"{key}.pt",
         )
