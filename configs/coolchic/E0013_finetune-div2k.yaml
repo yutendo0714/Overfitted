@@ -19,6 +19,9 @@ variants:
     dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
          value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
          param_scale: 20.0}
+  - name: self-learn  # E0015 control (added 2026-12-22 15:45, before this experiment started):
+    #                   two-scale mixture without a dictionary, same learnable numbers as the DD
+    dd: {alpha: 0.05, rule: self, gamma: 0.5, learn: [alpha, gate, gamma], param_scale: 20.0}
 n_workers: 2
 threads_per_job: 4
 wandb_mode: null
