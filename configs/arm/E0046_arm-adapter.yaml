@@ -1,0 +1,30 @@
+# E0046: E0044's shared ARM (hop: Cool-chic's HOP ARM + IFCE, trained on E0031's 82 states at
+# lambda 1e-3), frozen, plus a small per-image adapter fitted on the test state's own symbols, on
+# fixed latents (E0001's states of the Kodak development six, five lambdas). Which per-image
+# parameters, and how many, close the gap to the state's own ARM? Adapters are charged at
+# bits_per_param bits each against the ARM + IFCE bits they replace.
+# (docs/experiments/E0046_arm-adapter.md, scripts/arm/arm_adapter.py)
+exp_id: E0046
+name: fixed-latent
+device: cuda
+threads: 8
+seed: 0
+shared_arm: outputs/E0044/fixed-latent/hop.pt
+batch: 65536
+bits_per_param: 8
+kinds:
+  - {kind: gain, steps: 1000, lr: 0.01}             # 10: amplitude per grid
+  - {kind: scale, steps: 1000, lr: 0.01}            # 10: log-scale offset per grid
+  - {kind: gain+scale, steps: 1000, lr: 0.01}       # 20
+  - {kind: gain+scale+mu, steps: 1000, lr: 0.01}    # 30
+  - {kind: bias, steps: 1000, lr: 0.01}             # 62: every bias (ARM + IFCE)
+  - {kind: head, steps: 1000, lr: 0.01}             # 84: output layer + stabiliser
+  - {kind: head+gain+scale, steps: 1000, lr: 0.01}  # 104
+  - {kind: full, steps: 2000, lr: 0.003}            # 1,086: E0044's finetune
+test_states:
+  - outputs/E0001/kodak/kodim01/lmbda-*
+  - outputs/E0001/kodak/kodim03/lmbda-*
+  - outputs/E0001/kodak/kodim08/lmbda-*
+  - outputs/E0001/kodak/kodim13/lmbda-*
+  - outputs/E0001/kodak/kodim19/lmbda-*
+  - outputs/E0001/kodak/kodim23/lmbda-*
