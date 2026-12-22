@@ -34,25 +34,34 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0010](../experiments/E0010_dd-finetune-kodak24.md) | E0006 の手順を Kodak 24 枚に広げ、d8 との相関を見る | H-S3 |
 | [E0011](../experiments/E0011_nlm-postfilter-headroom.md) | 復号画像への NLM 後処理 | ボトムアップ。非局所の余地なし、局所の雑音除去の余地あり |
 | [E0012](../experiments/E0012_dd-finetune-length.md) | fine-tune を 6k・12k itr に延ばす | 共適応が伸びるか (H-L1) |
-| [E0013](../experiments/E0013_dd-highselfsim-large.md) | 自己相似度が極端な大きい画像 (CLIC2020・DIV2K) | H-S5 |
+| [E0013](../experiments/E0013_dd-highselfsim-large.md) | 自己相似度が極端な大きい画像 (CLIC2020・DIV2K) | H-S5 不支持。画像ごとの混合の DD は高い 4 枚でも中央値 −0.51 pt (kodim08 の 1.3 倍) |
 | [E0014](../experiments/E0014_dd-gated-headroom.md) | 復号側の特徴で α に門をかける | H-G。不支持 (上限でも +0.02 pt) |
 | [E0015](../experiments/E0015_dd-finetune-controls.md) | fine-tune の対照 (ランダム参照、辞書なしの 2 スケール混合) | E0006 の利得の出どころ |
 | [E0016](../experiments/E0016_nn-code-redundancy.md) | NN の重みの符号の冗長性 (exp-Golomb と適応符号) | ボトムアップ。適応符号でも NN のビットの 2〜4% しか縮まない |
 | [E0017](../experiments/E0017_dd-finetune-shared.md) | DD のパラメータを全格子で共有 (3 個) | 利得の 0.75 を残し、正味 −0.108 pt (12/12) |
 | [E0018](../experiments/E0018_dd-headroom-large.md) | 大きい画像での固定潜在の余地、探索半径、利得の分解 | 余地は画像次第 (0828 −0.88%、0892 −0.10%)。差は誤警報の量 |
 | [E0019](../experiments/E0019_learned-gate.md) | 固定潜在で、画像ごとに門を学習する | H-LG1 支持。連続的な特徴量の門は辞書に固有の利得を倍以上にする |
-| [E0020](../experiments/E0020_dd-finetune-featgate.md) | fine-tune の DD に特徴量の門を入れる | H-FG。E0010 の後に実行 |
+| [E0020](../experiments/E0020_dd-finetune-featgate.md) | fine-tune の DD に特徴量の門を入れる | H-FG。Kodak 4/36 で止め、E0033 のあとに再開 |
 | [E0021](../experiments/E0021_dictionary-structure.md) | Gate B: 辞書の混合とパラメトリックな対照 (同じ入力) | Q2: 構造に価値はない (mixr ≈ param2)。価値は参照の情報 |
 | [E0022](../experiments/E0022_universal-head.md) | 画像をまたいで共有するヘッド (他の画像で学習、デコーダに固定) | 転移する。Kodak で費用ゼロ −0.38% (画像ごとの最良の正味の約 2 倍)、大きい画像で画像ごとの 79% |
-| [E0023](../experiments/E0023_dd-finetune-universal.md) | 共有ヘッドを fine-tune の DD に入れる | 走行中 |
+| [E0023](../experiments/E0023_dd-finetune-universal.md) | 共有ヘッドを fine-tune の DD に入れる | Kodak は送るものなしで −0.21 pt (12/12)。固定潜在からの予測の 1.1 倍。大きい画像は走行中 (0828 −0.94 pt) |
 | [E0024](../experiments/E0024_search-cost.md) | 候補探索の計算量と利得 (半径、key) | s8-tmpl で Cool-chic の 0.4 倍の費用、s32 の 83〜88% |
 | [E0025](../experiments/E0025_hash-search.md) | 完全一致のハッシュ探索 | 不支持。s8-tmpl の約半分。近くのだいたいの一致が効く |
-| [E0026](../experiments/E0026_causal-feedback.md) | 因果的なフィードバック (近くの当たりの率) | 小さいが一貫して効く (Kodak +0.08%、大きい画像 +0.11%) |
+| [E0026](../experiments/E0026_causal-feedback.md) | 因果的なフィードバック (近くの当たりの率) | 小さいが一貫して効く (Kodak +0.08%、大きい画像 +0.11%)。seed で追試中 |
+| [E0027](../experiments/E0027_head-adaptation.md) | 共有ヘッドを画像ごとに合わせて送る (bias・全 bias・最後の層・全部) | 元が取れるのは大きい自己相似の画像だけ。Kodak では 0.01 pt |
+| [E0028](../experiments/E0028_head-data.md) | 共有ヘッドの学習データの量と種類 | 枚数で伸びが抑えられている (fc32: 9 枚 −0.28% → 18 枚 −0.44%)。大きさは効かない |
+| [E0029](../experiments/E0029_image-codes.md) | 画像ごとのコード (auto-decoder) | 効かない。Kodak での画像ごとの利得は、ほぼ全部が当てはめ (半分で学習・半分で測ると +1.41%) |
+| [E0030](../experiments/E0030_train-corpus.md) | 共有ヘッドの学習用の画像 64 枚 (DIV2K・CLIC の train) を符号化 | 走行中 |
+| [E0031](../experiments/E0031_corpus-head.md) | 学習画像 18 → 82 枚での共有ヘッドの伸び (seed 3 本) | 待ち |
+| [E0032](../experiments/E0032_candidate-inputs.md) | 候補ごとの入力 (候補自身の幅、空間距離) | 空間距離が大きい画像で −0.10 pt (3 seed)。共有ヘッドの seed の揺れは Kodak 0.01〜0.02 pt |
+| [E0033](../experiments/E0033_compute-matched.md) | 計算量を合わせた対照 (VHOP、大きい ARM、HOP + DD を最初から符号化) | 待ち |
 
 Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
 そこで本フェーズの中で、利得の出どころ (E0015)、画像による違い (E0009・E0010・E0013)、共適応の伸び (E0012) まで調べている。
 さらに、固定潜在での利得を記号の種類に分け (E0018)、記号ごとに辞書を信じる度合いを学ぶ門 (E0019・E0020)、辞書の構造の価値 (E0021、Gate B) に進んだ。
-Gate B の答えは「構造ではなく情報」だった。そこで、ヘッドの費用を消すために、画像をまたいで共有するヘッド (E0022) を試している。
+Gate B の答えは「構造ではなく情報」だった。そこで、ヘッドの費用を消すために、画像をまたいで共有するヘッド (E0022) に進んだ。
+共有ヘッドは転移し、fine-tune のあとも固定潜在での利得の約 1.1 倍が残った (E0023)。
+その後は、共有ヘッドを伸ばす方向 (学習データの量 E0028・E0031、入力 E0026・E0032、画像ごとの適応 E0027・E0029) と、計算量の対照 (E0024 の探索の費用、E0033) を調べている。
 
 ## 設計上の決めごと
 
