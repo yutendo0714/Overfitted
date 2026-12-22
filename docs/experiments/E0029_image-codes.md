@@ -5,9 +5,9 @@
 | ID | E0029 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | queued |
+| 状態 | running |
 | wandb | [group E0029](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0029) |
-| コード | commit `4534638` (branch `phase/P01-dd-headroom`) |
+| コード | commit `56c1720` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/dd/E0029_image-codes.yaml`](../../configs/dd/E0029_image-codes.yaml) |
 | コマンド | `python scripts/dd/universal_head.py configs/dd/E0029_image-codes.yaml` (tmux の `E0029-codes`、E0028 のあと) |
 | 出力 | `outputs/E0029/codes/rows.csv` |

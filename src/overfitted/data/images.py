@@ -42,6 +42,13 @@ IMAGE_SETS: dict[str, ImageSet] = {
         "DIV2K HR validation (0801-0900)",
         select=lambda p: 801 <= int(p.stem) <= 900,
     ),
+    # training data only (never evaluated on): scripts/data/make_train_corpus.py, E0030
+    "ovf-train-768": ImageSet(
+        "ovf-train-768",
+        "*.png",
+        64,
+        "Training corpus for shared DD heads: 32 DIV2K train + 32 CLIC pro train, 768x512",
+    ),
 }
 
 

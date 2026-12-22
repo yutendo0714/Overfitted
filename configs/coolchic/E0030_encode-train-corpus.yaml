@@ -1,0 +1,12 @@
+# E0030: Cool-chic states (as E0001: hop, 10k itr, lambda 1e-3) of the 64 training images of
+# ovf-train-768 (scripts/data/make_train_corpus.py), for the shared DD heads (E0028: data-limited).
+# (docs/experiments/E0030_train-corpus.md)
+exp_id: E0030
+image_set: ovf-train-768
+lmbdas: [0.001]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 4
+threads_per_job: 4
+wandb_mode: null
