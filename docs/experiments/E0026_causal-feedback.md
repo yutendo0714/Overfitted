@@ -94,3 +94,13 @@
 - P02 の基本構成: s8-tmpl + フィードバック (R=8) + 共有 mixr (fc8 か fc32)。
 - dd_patch (fine-tune) にフィードバックの特徴量を入れる。窓の和は、復号済みの潜在 (丸めたもの) から計算する。
 - 大きい画像向けに、共有ヘッドの最後の層を画像ごとに合わせる案を、固定潜在で試す。
+
+## 追試: seed による揺れ (2026-12-22 夜、実行中)
+
+E0032 で、共有ヘッドの学習の seed による揺れが、群平均で Kodak 0.01〜0.02 pt、大きい 4 枚で 0.02〜0.06 pt あるとわかった。
+この実験の判定の元になった 4 つのヘッド (s8-tmpl・s8-tmpl-fb × mixr-fc8・mixr-fc32) を、seed 1・2 でも学習し直す。
+
+- 設定: [`configs/dd/E0026_causal-feedback-seeds.yaml`](../../configs/dd/E0026_causal-feedback-seeds.yaml) (適応なし)。
+- コマンド: `python scripts/dd/universal_head.py configs/dd/E0026_causal-feedback-seeds.yaml seed=<s> name=feedback-s<s> device=cpu`。
+  tmux の `E0026-seeds` で、commit `cb14191`。
+- GPU が夜間の fine-tune と符号化で埋まっているので、CPU で回す。seed 0 (元の run) は GPU だった。
