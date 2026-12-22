@@ -1,0 +1,116 @@
+# E0044: a shared ARM (Cool-chic's ARM + IFCE structure, trained across images, fixed in the
+# decoder, nothing sent) in place of each image's own ARM and IFCE, on fixed latents. Trained on
+# E0031's 82 training states (Kodak 18 + E0030's corpus 64, lambda 1e-3); tested on the Kodak
+# development six at E0001's five lambdas and on E0013's large six (lambda 1e-3). The parameter
+# bits of the own ARM and IFCE (results_encoder.tsv) are what the shared ARM saves.
+# (docs/experiments/E0044_shared-arm.md, scripts/arm/shared_arm.py)
+exp_id: E0044
+name: fixed-latent
+device: cuda
+threads: 8
+seed: 0
+train_per_state: 131072
+train_steps: 10000
+train_lr: 0.01
+batch: 262144
+finetune_steps: 2000            # controls (models with controls: true), in-sample on a test state
+finetune_lr: 0.003
+scratch_steps: 6000
+controls_lmbda: [0.001, 0.02]
+models:
+  - {name: hop, hidden: 20, layers: 2, grid_onehot: false, controls: true}  # HOP's ARM: 934 MAC
+  - {name: hop-grid, hidden: 20, layers: 2, grid_onehot: true}
+  - {name: w32-grid, hidden: 32, layers: 2, grid_onehot: true}
+  - {name: w64-grid, hidden: 64, layers: 2, grid_onehot: true}
+train_states:
+  - outputs/E0001/kodak/kodim02/lmbda-0.001
+  - outputs/E0001/kodak/kodim04/lmbda-0.001
+  - outputs/E0001/kodak/kodim05/lmbda-0.001
+  - outputs/E0001/kodak/kodim06/lmbda-0.001
+  - outputs/E0001/kodak/kodim07/lmbda-0.001
+  - outputs/E0001/kodak/kodim09/lmbda-0.001
+  - outputs/E0001/kodak/kodim10/lmbda-0.001
+  - outputs/E0001/kodak/kodim11/lmbda-0.001
+  - outputs/E0001/kodak/kodim12/lmbda-0.001
+  - outputs/E0001/kodak/kodim14/lmbda-0.001
+  - outputs/E0001/kodak/kodim15/lmbda-0.001
+  - outputs/E0001/kodak/kodim16/lmbda-0.001
+  - outputs/E0001/kodak/kodim17/lmbda-0.001
+  - outputs/E0001/kodak/kodim18/lmbda-0.001
+  - outputs/E0001/kodak/kodim20/lmbda-0.001
+  - outputs/E0001/kodak/kodim21/lmbda-0.001
+  - outputs/E0001/kodak/kodim22/lmbda-0.001
+  - outputs/E0001/kodak/kodim24/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-steven-lewis-555-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0076-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0723-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0289-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-ricardo-gomez-angel-180819-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-charles-forerunner-378-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-delfi-de-la-rua-85106-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-leeroy-653-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0774-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-verne-ho-26451-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0431-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0098-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0266-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-jon-flobrant-32821-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0517-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-picseli-6726-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-charles-s-524-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-andre-spieker-238-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0415-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-dmitrii-medvedev-100580-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0701-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0748-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-modestas-urbonas-14752-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-paul-jarvis-19-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-karl-fredrickson-35017-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0777-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0151-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0311-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0143-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-joschko-hammermann-2224-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0102-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-rowan-heuvel-20502-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0042-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0395-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-jean-lakosnyk-1325-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0144-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0339-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-morgan-sessions-6255-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0617-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-luke-chesser-49-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-tim-marshall-140945-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-thomas-tixtaaz-119880-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0598-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-tony-webster-97532-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0489-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-ivan-chen-37378-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-matt-benson-7409-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0484-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-ben-dumond-13830-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-london-scout-27290-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-stefan-kunze-16862-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-noel-lopez-170-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0318-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-yair-hazout-245-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0498-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-delfi-de-la-rua-23324-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0257-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-skyler-smith-25745-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0224-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/clic-caryle-barton-56255-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0546-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0634-crop/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0524-ds/lmbda-0.001
+  - outputs/E0030/ovf-train-768/div2k-0367-ds/lmbda-0.001
+test_states:
+  - outputs/E0001/kodak/kodim01/lmbda-*
+  - outputs/E0001/kodak/kodim03/lmbda-*
+  - outputs/E0001/kodak/kodim08/lmbda-*
+  - outputs/E0001/kodak/kodim13/lmbda-*
+  - outputs/E0001/kodak/kodim19/lmbda-*
+  - outputs/E0001/kodak/kodim23/lmbda-*
+  - outputs/E0013/div2k-valid/*/lmbda-0.001
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-0.001
