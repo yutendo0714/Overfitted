@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | queued |
 | wandb | [group E0030](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0030) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `cfca7bd` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0030_encode-train-corpus.yaml`](../../configs/coolchic/E0030_encode-train-corpus.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0030_encode-train-corpus.yaml n_workers=2` (tmux の `E0030-encode`、E0023-large と E0010-retry のあと) |
 | 出力 | `outputs/E0030/ovf-train-768/<画像>/lmbda-0.001/` |

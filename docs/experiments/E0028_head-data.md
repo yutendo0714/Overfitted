@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | done |
 | wandb | [group E0028](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0028) (構成ごとに 1 run、計 9 run) |
-| コード | commit `03c6c3f` (branch `phase/P01-dd-headroom`) |
+| コード | commit `4534638` で開始 (branch `phase/P01-dd-headroom`。構成ごとに起動し直すので、後半は `56c1720` の作業ツリーで動いた。その間の変更は、適応なしの E0028 の結果には影響しない) |
 | 設定 | [`configs/dd/E0028_head-data.yaml`](../../configs/dd/E0028_head-data.yaml) (18 枚)、`E0028_head-data-n{3,5,9}{a,b}.yaml`、`-kodak-large.yaml`、`-large.yaml` |
 | コマンド | `python scripts/dd/universal_head.py configs/dd/E0028_head-data*.yaml` を順に (tmux の `E0028-data`、E0027 のあと) |
 | 出力 | `outputs/E0028/<name>/rows.csv` |
