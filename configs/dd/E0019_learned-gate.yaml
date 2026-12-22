@@ -1,0 +1,33 @@
+# E0019: a gate learned per image on decoder-side features, fixed latents
+# (docs/experiments/E0019_learned-gate.md, src/overfitted/dd/learned_gate.py)
+exp_id: E0019
+name: fixed-latent
+states:                       # cc_encode.py workdirs (glob, relative to the project root)
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+arm: float
+seed: 0
+max_gb: 4.0                   # GPU memory cap (shared with training jobs)
+value: cres                   # centres mu + (y_k - mu_k), as E0014 / E0018's best on large images
+T: 4.0                        # candidate weights exp(-d / T)
+alpha0: 0.05                  # initial alpha and width multiplier of every gate
+gamma0: 0.25
+steps: 1000                   # Adam, cosine, mini-batches of 2^20 symbols (kodim08: mlp8 -0.69%
+                              # at 400 steps, -0.76% at 1200; linear converged by 400)
+lr: 0.02
+bits_per_param: 10            # cost of a gate parameter (E0006: ~10 bits per DD parameter)
+refs:
+  - {name: self, rule: null}  # no dictionary: L(mu, g b), a learned scale mixture
+  - {name: rand8, rule: {name: rand8-r32, kind: random, radius: 32, k: 8}}
+  - {name: s32, rule: {name: s32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}}
+gates:
+  - {name: single, kind: single}               # one alpha, one width (2 parameters)
+  - {name: linear, kind: linear}               # affine in the features
+  - {name: mlp8, kind: mlp, hidden: 8}
+  - {name: free32, kind: mlp, hidden: 32, free: true}   # not paid for: what the features can tell

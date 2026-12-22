@@ -1,0 +1,223 @@
+"""A learned decoder-side gate for the ARM + dictionary mixture on fixed latents (E0019).
+
+    P(t) = (1 - a(x)) L(t; mu, b) + a(x) sum_k w_k L(t; c_k, g(x) b)
+    a(x) = sigmoid(f_0(x)),  g(x) = g0 * exp(f_1(x))
+
+x: decoder-side features of a symbol (the ARM's mu and b, its candidate set; see `features`),
+f: a constant ("single": one alpha and one width for the whole image, E0017's shared setting),
+an affine map ("linear") or a small MLP ("mlp"). Fitted per image on every symbol of the main
+grids, as Overfitted Image Compression fits everything else; its parameters are paid for.
+
+E0014 binned the symbols by three discrete candidate statistics (agree x exact x same) and found
+that an alpha per bin hardly beats one alpha. Here the gate sees continuous features and can learn
+interactions. Without a dictionary ("self": the only component is L(t; mu, g(x) b), centred on
+the ARM's mu) the same gate gives a reference-free learned scale mixture (E0015's self control);
+with random candidates it gives the memory-free control of the references.
+"""
+
+import math
+from dataclasses import dataclass
+
+import torch
+from torch import Tensor, nn
+
+from .headroom import GridInputs, centers, gather_candidates
+from .mixture import P_MIN, laplace_bin, normalize
+
+FEATURES_DICT = (
+    "log2_b",
+    "frac_mu",
+    "mean_off",
+    "spread",
+    "agree",
+    "same",
+    "top_off",
+    "log_dist",
+    "has",
+    "level",
+)
+FEATURES_SELF = ("log2_b", "frac_mu", "level")
+
+
+@dataclass
+class Symbols:
+    """Flat tensors over the symbols of several grids. centres / w: [K, N] (K = 1 for self)."""
+
+    t: Tensor
+    mu: Tensor
+    b: Tensor
+    p_arm: Tensor
+    centres: Tensor
+    w: Tensor
+    has: Tensor
+    x: Tensor  # [N, F] features
+
+    @property
+    def n(self) -> int:
+        return self.t.numel()
+
+
+def features(gi: GridInputs, ctr: Tensor | None, w: Tensor | None, dist: Tensor | None) -> Tensor:
+    """[H*W, F] features of one grid (FEATURES_DICT with candidates, else FEATURES_SELF)."""
+    mu, b = gi.mu, gi.b
+    log2_b = torch.log2(b).clamp(-8, 8) / 4
+    frac = 2 * (mu - torch.round(mu)).abs()
+    level = torch.full_like(mu, gi.grid.index / 10)
+    if ctr is None:
+        return torch.stack([log2_b, frac, level], -1).flatten(0, 1)
+    off = (ctr - mu[None]) / b[None]  # [K, H, W] candidate centres relative to the ARM
+    mean = (w * off).sum(0)
+    spread = torch.sqrt((w * (off - mean[None]) ** 2).sum(0) + 1e-8)
+    top = w.argmax(0, keepdim=True)
+    c1 = torch.gather(ctr, 0, top)[0]
+    r1 = torch.round(c1)
+    agree = (w * (torch.round(ctr) == r1[None])).sum(0)
+    same = (r1 == torch.round(mu)).float()
+    top_off = (r1 - torch.round(mu)).abs().clamp_max(3) / 3
+    d1 = torch.gather(dist, 0, top)[0]
+    d1 = torch.where(torch.isfinite(d1), d1, torch.zeros_like(d1))  # search: inf = no candidate
+    has = (w.sum(0) > 0).float()
+    cand = [  # zero where the symbol has no candidate
+        mean.clamp(-4, 4) / 2,
+        spread.clamp_max(8) / 2,
+        agree,
+        same,
+        top_off,
+        torch.log1p(d1.clamp_min(0)) / 4,
+    ]
+    feats = [log2_b, frac, *(f * has for f in cand), has, level]
+    return torch.stack(feats, -1).flatten(0, 1)
+
+
+def collect(
+    grids: list[GridInputs], rule: dict | None, value: str = "cres", T: float = 4.0, seed: int = 0
+) -> Symbols:
+    """Symbols of `grids` with their candidates under `rule` (None: self, no dictionary)."""
+    parts = []
+    for gi in grids:
+        if rule is None:
+            ctr, w, dist = gi.mu[None], torch.ones_like(gi.mu)[None], None
+            has = torch.ones_like(gi.mu, dtype=torch.bool)
+            x = features(gi, None, None, None)
+        else:
+            c = gather_candidates(gi, rule, seed)
+            if c is None:  # no causal offset at all (tiny grid): ARM only
+                ctr = gi.mu[None]
+                w = torch.zeros_like(gi.mu)[None]
+                dist = torch.zeros_like(gi.mu)[None]
+            else:
+                ctr = centers(gi, c, value)
+                w, _ = normalize(torch.exp(-c.dist / T), c.valid)
+                dist = c.dist
+            has = w.sum(0) > 0
+            x = features(gi, ctr, w, dist)
+            del c
+        parts.append((gi.t, gi.mu, gi.b, gi.p_arm, ctr.flatten(1), w.flatten(1), has.flatten(), x))
+    k = max(p[4].shape[0] for p in parts)
+
+    def pad(a: Tensor) -> Tensor:  # [k_i, n] -> [k, n] with zero weights
+        return torch.cat([a, a.new_zeros(k - a.shape[0], a.shape[1])]) if a.shape[0] < k else a
+
+    return Symbols(
+        t=torch.cat([p[0].flatten() for p in parts]),
+        mu=torch.cat([p[1].flatten() for p in parts]),
+        b=torch.cat([p[2].flatten() for p in parts]),
+        p_arm=torch.cat([p[3].flatten() for p in parts]),
+        centres=torch.cat([pad(p[4]) for p in parts], 1),
+        w=torch.cat([pad(p[5]) for p in parts], 1),
+        has=torch.cat([p[6] for p in parts]),
+        x=torch.cat([p[7] for p in parts]),
+    )
+
+
+class Gate(nn.Module):
+    """f(x) -> (alpha, width multiplier). kind: single | linear | mlp (hidden units)."""
+
+    def __init__(
+        self, n_in: int, kind: str, hidden: int = 8, alpha0: float = 0.05, g0: float = 0.5
+    ):
+        super().__init__()
+        self.kind, self.g0 = kind, g0
+        bias = torch.tensor([math.log(alpha0 / (1 - alpha0)), 0.0])
+        if kind == "single":
+            self.net = None
+            self.bias = nn.Parameter(bias)
+        elif kind in ("linear", "mlp"):
+            last = nn.Linear(n_in if kind == "linear" else hidden, 2)
+            nn.init.zeros_(last.weight)
+            with torch.no_grad():
+                last.bias.copy_(bias)
+            self.net = (
+                last
+                if kind == "linear"
+                else nn.Sequential(nn.Linear(n_in, hidden), nn.SiLU(), last)
+            )
+        else:
+            raise ValueError(f"unknown gate {kind!r}")
+
+    def forward(self, x: Tensor) -> tuple[Tensor, Tensor]:
+        out = self.bias.expand(x.shape[0], 2) if self.net is None else self.net(x)
+        return torch.sigmoid(out[:, 0]), self.g0 * torch.exp(out[:, 1].clamp(-4, 4))
+
+    def n_params(self) -> int:
+        return sum(p.numel() for p in self.parameters())
+
+
+def mixture_bits(s: Symbols, alpha: Tensor, gamma: Tensor, sl: slice = slice(None)) -> Tensor:
+    """Bits of the symbols `sl` under the gated mixture (Cool-chic's estimate formula)."""
+    t, b = s.t[sl], s.b[sl]
+    p_dict = (s.w[:, sl] * laplace_bin(t[None], s.centres[:, sl], (gamma * b)[None])).sum(0)
+    a = torch.where(s.has[sl], alpha, torch.zeros_like(alpha))
+    p = (1 - a) * s.p_arm[sl] + a * p_dict
+    return -torch.log2(p.clamp_min(P_MIN))
+
+
+def total_bits(s: Symbols, gate: Gate, chunk: int = 2**20) -> float:
+    with torch.no_grad():
+        tot = 0.0
+        for i in range(0, s.n, chunk):
+            sl = slice(i, i + chunk)
+            a, g = gate(s.x[sl])
+            tot += float(mixture_bits(s, a, g, sl).sum())
+    return tot
+
+
+def fit(
+    s: Symbols, gate: Gate, steps: int = 400, lr: float = 2e-2, batch: int | None = 2**20
+) -> list[float]:
+    """Adam on the mean bits per symbol (random mini-batches of `batch` symbols, None: all)."""
+    opt = torch.optim.Adam(gate.parameters(), lr=lr)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
+    gen = torch.Generator(device=s.t.device).manual_seed(0)
+    hist = []
+    for _ in range(steps):
+        if batch is None or batch >= s.n:
+            idx = slice(None)
+            x = s.x
+        else:
+            idx = torch.randint(0, s.n, (batch,), device=s.t.device, generator=gen)
+            x = s.x[idx]
+        a, g = gate(x)
+        loss = _bits_at(s, a, g, idx).mean()
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        opt.step()
+        sched.step()
+        hist.append(float(loss.detach()))
+    return hist
+
+
+def _bits_at(s: Symbols, alpha: Tensor, gamma: Tensor, idx) -> Tensor:
+    if isinstance(idx, slice):
+        return mixture_bits(s, alpha, gamma, idx)
+    sub = Symbols(
+        t=s.t[idx],
+        mu=s.mu[idx],
+        b=s.b[idx],
+        p_arm=s.p_arm[idx],
+        centres=s.centres[:, idx],
+        w=s.w[:, idx],
+        has=s.has[idx],
+        x=s.x[idx],
+    )
+    return mixture_bits(sub, alpha, gamma)
