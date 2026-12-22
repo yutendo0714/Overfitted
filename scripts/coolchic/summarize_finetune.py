@@ -35,6 +35,7 @@ def main() -> None:
     ap.add_argument("--ref", default="j0p")
     args = ap.parse_args()
     df = pd.concat([pd.read_csv(p) for p in args.results], ignore_index=True)
+    df = df[df["variant"].notna()]  # an experiment may also hold its encodes (E0013)
     df = df.drop_duplicates(subset=["stem", "lmbda", "variant", "seed"], keep="last")
     has_dd = df["end_float_dd_J"].notna() if "end_float_dd_J" in df else False
     end_f = df["end_float_arm_J"].where(~has_dd, df.get("end_float_dd_J"))
