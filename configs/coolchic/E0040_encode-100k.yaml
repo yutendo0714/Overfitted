@@ -1,0 +1,19 @@
+# E0040: Kodak dev6 (lambda 1e-3) encoded with n_itr=100000, the iteration count of the published
+# Cool-chic 5.0 results (paper, Table I: warm-up 2,800 + main 96,700 + hardround 500); E0001 used
+# the docs' default 10000, +4.8% BD-rate from the published points. hop first (run with
+# 'variants=[{name: hop}]'), the source of E0040_finetune-100k.yaml; then vhop (run with
+# 'variants=[{name: vhop, dec_cfg: cfg/dec/intra/vhop.cfg}]'): the compute-matched control at
+# convergence (E0033 at 10k). (docs/experiments/E0040_converged-baseline.md)
+exp_id: E0040
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 100000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: hop}
+  - {name: vhop, dec_cfg: cfg/dec/intra/vhop.cfg}

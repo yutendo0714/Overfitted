@@ -1,0 +1,27 @@
+# E0040: E0006's fine-tune protocol (hardround 2000 itr, lr 3e-4, all modules) from the 100k-itr
+# HOP states of E0040_encode-100k.yaml, with the DD heads of E0035 (trained on E0001's 10k-itr
+# states, fixed in the decoder, nothing sent): is the DD's gain still there on a converged
+# baseline? Pairs: j0p (plain ARM, two seeds) here, and E0006 j0p / E0035 on E0001's 10k states.
+# (summarize_finetune.py; docs/experiments/E0040_converged-baseline.md)
+exp_id: E0040
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001]
+source: "E0040/{set}/{stem}/hop/rep0/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+_s8: &s8 {alpha: 0.05, gamma: 0.25, rule: search, key: tmpl, radius: 8, k: 8, refresh: 200,
+          value: cres, weight: exp, T: 4.0, grids: main}
+variants:
+  - name: j0p        # the same fine-tune with the plain ARM; two seeds = noise of the pair
+    seeds: [0, 1]
+  - {name: fb8, dd: {<<: *s8, head: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}}
+  - {name: fbg8, dd: {<<: *s8, gate_log2b: -3.0, skip_flat: true,
+                      head: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}}
+  - {name: fbg32, dd: {<<: *s8, gate_log2b: -3.0, skip_flat: true,
+                       head: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null

@@ -61,6 +61,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0037](../experiments/E0037_sparse-feedback.md) | 疎な DD のフィードバック (探索した位置だけから数える) | 効く (fc8 で Kodak −0.061、大きい 4 枚 −0.110 pt)。fbg fc32 は記号の 38% で全位置の最良のヘッドの 97〜99% |
 | [E0038](../experiments/E0038_sparse-corpus.md) | 疎な DD のヘッドを学習画像 82 枚で (総量をそろえた対照つき、seed 3 本) | 待ち (E0031 のあと) |
 | [E0039](../experiments/E0039_sparse-radius.md) | 疎な DD の計算量の前線 (探索の半径 2〜8 × ヘッドの幅 fc4〜fc32、seed 3 本) | 待ち (E0038 のあと) |
+| [E0040](../experiments/E0040_converged-baseline.md) | 学習 10 万回 (公式と同じ) の基準線: HOP・VHOP の符号化と、そこからの DD の fine-tune | 待ち。E0001 (1 万回) は公式より BD-rate +4.8% |
 
 Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
 そこで本フェーズの中で、利得の出どころ (E0015)、画像による違い (E0009・E0010・E0013)、共適応の伸び (E0012) まで調べている。
