@@ -1,0 +1,22 @@
+# E0017: the s32 DD fine-tune of E0006 with one alpha / slope / gamma shared by all grids (3 numbers
+# to send instead of 30). Sent with 10 bits each, the 30 per-grid numbers cost 0.04-0.41 pt of J
+# on the dev states (more than the gain on the low-rate ones); 3 shared numbers cost 10x less.
+# Same start states and protocol as E0006; compared with its j0p and s32-learn
+# (summarize_finetune.py outputs/E0006/results.csv outputs/E0017/results.csv).
+exp_id: E0017
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001, 0.004]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+variants:
+  - name: s32-shared  # = E0006 s32-learn with shared: true
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, shared: true,
+         learn: [alpha, gate, gamma], param_scale: 20.0}
+n_workers: 1
+threads_per_job: 4
+wandb_mode: null

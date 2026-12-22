@@ -132,3 +132,21 @@ def test_self_rule_is_a_scale_mixture(grids):
 def test_unknown_rule_is_refused():
     with pytest.raises(ValueError):
         dd_patch.enable({"alpha": 0.1, "gamma": 0.5, "rule": "rand"})
+
+
+def test_shared_parameters(grids):
+    """shared: 3 numbers for all grids, same start, gradients from every grid, per-grid report."""
+    sizes, x, mu, scale = grids
+    cfg = CFG | {"learn": ["alpha", "gate", "gamma"], "param_scale": 10.0}
+    dd_patch.CONFIG = cfg
+    dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    per_grid = dd_patch.dd_compute_rate(x, mu, scale)
+    shared = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg | {"shared": True})
+    assert [p.numel() for p in shared.parameters()] == [1, 1, 1]
+    dd_patch._ACTIVE = shared
+    rate = dd_patch.dd_compute_rate(x, mu, scale)
+    assert torch.allclose(per_grid, rate, atol=1e-6)
+    rate.sum().backward()
+    assert shared.alpha_logit.grad.abs().sum() > 0
+    summary = shared.summary()
+    assert len(summary["alpha"]) == len(sizes) == len(summary["slope"]) == len(summary["gamma"])

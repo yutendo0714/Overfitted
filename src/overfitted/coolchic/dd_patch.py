@@ -42,13 +42,15 @@ Learnable mixture (hypothesis H-D): cfg["learn"] lists which of
     weights  per-grid logits added to the candidate log-weights (per offset for the window
              rule, per rank for the search rule)
 are trained with the rest of the encoder (cfg["param_scale"] multiplies the raw parameters, i.e.
-scales their effective step size). They live in a `dd` sub-module (DDParams) of every
-CoolChicEncoder, in the SOAP weight group whose weight decay pulls them back to the configured
-values, and get_param() includes them so that Cool-chic's best-model reloads keep them. A wrapper
-around CoolChicEncoder.forward points the rate function at the parameters of the encoder being
-run. Every test() during training prints "[dd] {json}" with the current values and
-cc_encode_dd.py writes the final ones to <workdir>/dd_params.json. Their own rate (a few floats
-per grid) is not counted. Without "learn" no sub-module is created and nothing else changes.
+scales their effective step size). cfg["shared"] = true uses one alpha / slope / gamma for all
+grids (3 numbers to send instead of 3 per grid; E0017). They live in a `dd` sub-module
+(DDParams) of every CoolChicEncoder, in the SOAP weight group whose weight decay pulls them back
+to the configured values, and get_param() includes them so that Cool-chic's best-model reloads
+keep them. A wrapper around CoolChicEncoder.forward points the rate function at the parameters
+of the encoder being run. Every test() during training prints "[dd] {json}" with the current
+values and cc_encode_dd.py writes the final ones to <workdir>/dd_params.json. Their own rate (a
+few floats per grid) is not counted. Without "learn" no sub-module is created and nothing else
+changes.
 """
 
 import json
@@ -79,13 +81,15 @@ class DDParams(nn.Module):
         if learn - set(LEARNABLE):
             raise ValueError(f"unknown learnable DD parameters: {sorted(learn - set(LEARNABLE))}")
         self.learn = sorted(learn)
+        self.shared = bool(cfg.get("shared", False))
+        self.n_grids = len(n_cand)
         # raw parameters are multiplied by this: a larger effective step size than the encoder's
         # lr (useful when fine-tuning at a small lr) without a separate optimiser group
         self.scale = float(cfg.get("param_scale", 1.0))
         self.alpha0 = float(cfg["alpha"])
         self.gamma0 = float(cfg["gamma"])
         self.logit0 = math.log(self.alpha0 / (1.0 - self.alpha0))
-        n = len(n_cand)
+        n = 1 if self.shared else len(n_cand)
         self._add("alpha_logit", n, "alpha" in learn)
         self._add("alpha_slope", n, "gate" in learn)
         self._add("log_gamma", n, "gamma" in learn)
@@ -100,14 +104,17 @@ class DDParams(nn.Module):
         else:
             self.register_buffer(name, t)
 
+    def _g(self, i: int) -> int:
+        return 0 if self.shared else i
+
     def alpha(self, i: int, scale: Tensor) -> Tensor:
-        z = self.logit0 + self.scale * self.alpha_logit[i]
+        z = self.logit0 + self.scale * self.alpha_logit[self._g(i)]
         if "gate" in self.learn:
-            z = z + self.scale * self.alpha_slope[i] * torch.log2(scale)
+            z = z + self.scale * self.alpha_slope[self._g(i)] * torch.log2(scale)
         return torch.sigmoid(z)
 
     def gamma(self, i: int) -> Tensor:
-        return self.gamma0 * torch.exp(self.scale * self.log_gamma[i])
+        return self.gamma0 * torch.exp(self.scale * self.log_gamma[self._g(i)])
 
     def w_logit(self, i: int) -> Tensor | None:
         w = getattr(self, f"w_logit_{i}", None)
@@ -116,12 +123,13 @@ class DDParams(nn.Module):
     @torch.no_grad()
     def summary(self) -> dict:
         s = self.scale
+        rep = self.n_grids if self.shared else 1  # report one value per grid either way
         out = {
-            "alpha": torch.sigmoid(self.logit0 + s * self.alpha_logit).tolist(),
-            "gamma": (self.gamma0 * torch.exp(s * self.log_gamma)).tolist(),
+            "alpha": torch.sigmoid(self.logit0 + s * self.alpha_logit).tolist() * rep,
+            "gamma": (self.gamma0 * torch.exp(s * self.log_gamma)).tolist() * rep,
         }
         if "gate" in self.learn:
-            out["slope"] = (s * self.alpha_slope).tolist()
+            out["slope"] = (s * self.alpha_slope).tolist() * rep
         if "weights" in self.learn:
             out["w_logit"] = {
                 name.removeprefix("w_logit_"): (s * t).tolist()
