@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0045](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0045) |
-| コード | commit `979649b` 以降 (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/shared_arm_patch.py` |
+| コード | commit `4a1a94b` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/shared_arm_patch.py`、`scripts/arm/export_arm.py` |
 | 設定 | [`configs/coolchic/E0045_shared-arm-encode.yaml`](../../configs/coolchic/E0045_shared-arm-encode.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0045_shared-arm-encode.yaml` (tmux の `E0045-shared-arm`) |
 | 出力 | `outputs/E0045/kodak/<画像>/hop-sharedarm/rep0/lmbda-<λ>/`、`outputs/E0045/results.csv` |
