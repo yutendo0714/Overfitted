@@ -46,8 +46,8 @@ def patch_repeat_rate(t: torch.Tensor, radius: int = 32) -> float:
     offs = causal_offsets(w - 2, radius)
     g = Gatherer((h - 2, w - 2), offs, t.device)
     hit = torch.zeros(h - 2, w - 2, dtype=torch.bool, device=t.device)
-    for k in range(0, len(offs), 64):
-        idx = torch.arange(k, min(k + 64, len(offs)), device=t.device)
+    for k in range(0, len(offs), 16):  # 16 offsets at a time: ~0.3 GB for a Kodak y0
+        idx = torch.arange(k, min(k + 16, len(offs)), device=t.device)
         off_idx = idx.view(-1, 1, 1).expand(-1, h - 2, w - 2)
         q, valid = g.flat_index(off_idx)
         flat = torch.nn.functional.pad(patches.permute(2, 0, 1), (g.r, g.r, g.r, g.r))
