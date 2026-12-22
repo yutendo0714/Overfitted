@@ -5,9 +5,9 @@
 | ID | E0010 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0010](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0010) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `01effce` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0010_dd-finetune-kodak24.yaml`](../../configs/coolchic/E0010_dd-finetune-kodak24.yaml) |
 | コマンド | `scripts/tmux/run.sh E0010-finetune python scripts/coolchic/finetune_batch.py configs/coolchic/E0010_dd-finetune-kodak24.yaml` (E0001 の λ=1e-3 がそろっていない分は後で同じコマンドを再実行) |
 | 出力 | `outputs/E0010/`、一覧は `outputs/E0010/results.csv` |
