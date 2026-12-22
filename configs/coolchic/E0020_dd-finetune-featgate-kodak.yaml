@@ -1,0 +1,32 @@
+# E0020 (Kodak dev): the shared DD gate of E0017 (alpha, slope in log2 b, gamma) plus linear
+# coefficients of decoder-side features of the candidate set (dd_patch cfg gate_features,
+# E0019). Same start states and protocol as E0006 / E0017; compared with E0006's j0p
+# (summarize_finetune.py outputs/E0006/results.csv outputs/E0020/results.csv).
+# (docs/experiments/E0020_dd-finetune-featgate.md)
+exp_id: E0020
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001, 0.004]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+variants:
+  - name: s32-shared       # = E0017 (3 numbers), rerun for the pairing
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, shared: true,
+         learn: [alpha, gate, gamma], param_scale: 20.0}
+  - name: s32-shared-dist  # + key distance of the best candidate (3 + 2 numbers)
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, shared: true,
+         learn: [alpha, gate, gamma, features], gate_features: [log_dist], param_scale: 20.0}
+  - name: s32-shared-feat  # + all candidate features and the grid level (3 + 16 numbers)
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, shared: true,
+         learn: [alpha, gate, gamma, features],
+         gate_features: [frac_mu, mean_off, spread, agree, same, top_off, log_dist, level],
+         param_scale: 20.0}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
