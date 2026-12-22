@@ -18,11 +18,27 @@ def grids():
     x = torch.randint(-3, 4, (n,)).float()
     mu = x + 0.3 * torch.randn(n)
     scale = 0.3 + torch.rand(n)
-    old = (dd_patch.CONFIG, dd_patch._SIZES, dd_patch._ORIGINAL, dd_patch._ACTIVE)
+    old = (
+        dd_patch.CONFIG,
+        dd_patch._SIZES,
+        dd_patch._ORIGINAL,
+        dd_patch._ACTIVE,
+        dd_patch._DS,
+        dd_patch._HYPER,
+    )
     dd_patch._SIZES = sizes
     dd_patch._ORIGINAL = _plain_rate
+    dd_patch._DS = [0, 1, 2]
+    dd_patch._HYPER = [False, False, False]
     yield sizes, x, mu, scale
-    dd_patch.CONFIG, dd_patch._SIZES, dd_patch._ORIGINAL, dd_patch._ACTIVE = old
+    (
+        dd_patch.CONFIG,
+        dd_patch._SIZES,
+        dd_patch._ORIGINAL,
+        dd_patch._ACTIVE,
+        dd_patch._DS,
+        dd_patch._HYPER,
+    ) = old
 
 
 CFG = {"alpha": 0.1, "radius": 2, "value": "raw", "weight": "exp", "T": 1.0, "gamma": 0.5}
@@ -190,3 +206,130 @@ def test_feature_gate_config_is_checked():
         dd_patch.DDParams([4, 4], {"alpha": 0.1, "gamma": 0.5, "learn": ["features"]})
     with pytest.raises(ValueError):  # the window rule has no candidate distances
         dd_patch.enable({"alpha": 0.1, "gamma": 0.5, "gate_features": ["log_dist"]})
+
+
+SEARCH = {"rule": "search", "k": 4, "key": "tmpl", "radius": 2, "refresh": 1, "value": "cres"}
+
+
+def _save_head(path, head="mixr", k=4, randomise=False):
+    from overfitted.dd import learned_gate as lg
+
+    spec = {"name": "h", "head": head, "kind": "mlp", "hidden": 4, "cands": True}
+    n_in = len(lg.FEATURES_DICT) + 2 * k
+    torch.manual_seed(1)
+    model = lg.make_head(spec, n_in, alpha0=0.1, g0=0.5)
+    if randomise:
+        torch.nn.init.normal_(model.net[-1].weight, std=0.3)
+    rule = {"name": "s", "kind": "search", "key": "tmpl", "radius": 2, "k": k}
+    torch.save(
+        {
+            "spec": spec,
+            "ref": {"name": "s", "rule": rule},
+            "n_in": n_in,
+            "state_dict": model.state_dict(),
+            "cfg": {"value": "cres", "T": 1.0, "alpha0": 0.1, "gamma0": 0.5, "level_by": "ds"},
+        },
+        path,
+    )
+    return model
+
+
+@pytest.mark.parametrize("head", ["mix", "mixr"])
+def test_shared_head_starts_at_the_plain_mixture(grids, tmp_path, head):
+    """A head with a zero last layer outputs alpha0 / gamma0 (and no refinement): the plain DD."""
+    sizes, x, mu, scale = grids
+    plain = CFG | SEARCH | {"learn": ["alpha"]}
+    dd_patch.CONFIG = plain
+    dd_patch._CACHE.clear()
+    dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, plain), plain)
+    want = dd_patch.dd_compute_rate(x, mu, scale)
+    _save_head(tmp_path / "h.pt", head)
+    cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt"), "head_adapt": "bias"}
+    dd_patch.CONFIG = cfg
+    dd_patch._CACHE.clear()
+    prm = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    dd_patch._ACTIVE = prm
+    got = dd_patch.dd_compute_rate(x, mu, scale)
+    assert torch.allclose(want, got, atol=1e-6)
+    assert [n for n, _ in prm.named_parameters()] == ["head_bias"]  # the head is not a parameter
+    assert "head_bias" in prm.state_dict() and not any("net" in k for k in prm.state_dict())
+
+
+def test_shared_head_bias_gets_gradients(grids, tmp_path):
+    sizes, x, mu, scale = grids
+    _save_head(tmp_path / "h.pt", "mixr", randomise=True)
+    cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt"), "head_adapt": "bias"}
+    dd_patch.CONFIG = cfg
+    dd_patch._CACHE.clear()
+    prm = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    dd_patch._ACTIVE = prm
+    mu = mu.clone().requires_grad_(True)
+    rate = dd_patch.dd_compute_rate(x, mu, scale)
+    rate.sum().backward()
+    assert prm.head_bias.grad.abs().sum() > 0 and mu.grad.abs().sum() > 0
+    assert all(p.grad is None for p in prm.head.parameters())
+    summary = prm.summary()
+    assert summary["head"] == str(tmp_path / "h.pt") and summary["head_kind"] == "mixr"
+    assert len(summary["head_bias"]) == 4
+
+
+def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path):
+    """Per symbol, the DD rate with a head = learned_gate's bits of the same head (E0022)."""
+    from types import SimpleNamespace
+
+    from overfitted.dd import learned_gate as lg
+    from overfitted.dd.headroom import GridInputs
+    from overfitted.dd.mixture import laplace_bin
+
+    sizes, x, mu, scale = grids
+    model = _save_head(tmp_path / "h.pt", "mixr", randomise=True)
+    cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt")}
+    dd_patch.CONFIG = cfg
+    dd_patch._CACHE.clear()
+    dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    with torch.no_grad():
+        got = dd_patch.dd_compute_rate(x, mu, scale)
+    ptr, grid_inputs = 0, []
+    for i, (h, w) in enumerate(sizes):
+        t, m, b = (v[ptr : ptr + h * w].view(h, w) for v in (x, mu, scale))
+        g = SimpleNamespace(index=i, downsampling=i, name=f"y{i}", is_hyper=False)
+        grid_inputs.append(
+            GridInputs(grid=g, t=t, mu=m, b=b, p_arm=laplace_bin(t, m, b), coarse=None)
+        )
+        ptr += h * w
+    rule = {"name": "s", "kind": "search", "key": "tmpl", "radius": 2, "k": 4}
+    s = lg.collect(grid_inputs, rule, value="cres", T=1.0, level_by="ds")
+    spec = {"head": "mixr", "kind": "mlp", "hidden": 4, "cands": True}
+    sh, _ = lg.head_symbols(s, spec, lg.FEATURES_DICT)
+    with torch.no_grad():
+        want = model.bits(sh)
+    assert torch.allclose(got, want, atol=1e-4)
+
+
+def test_shared_head_config_is_checked(grids, tmp_path):
+    sizes = grids[0]
+    _save_head(tmp_path / "h.pt")
+    for bad in ({"k": 8}, {"value": "raw"}, {"T": 4.0}, {"weight": "uniform"}, {"key": "coarse"}):
+        cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt")} | bad
+        with pytest.raises(ValueError):
+            dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt"), "learn": ["alpha"]}
+    with pytest.raises(ValueError):  # the head replaces the per-grid parameters
+        dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    with pytest.raises(ValueError):
+        dd_patch.enable(CFG | {"head": str(tmp_path / "h.pt")})  # window rule
+
+
+def test_main_grids_only(grids):
+    sizes, x, mu, scale = grids
+    dd_patch._HYPER = [False, True, False]
+    cfg = CFG | SEARCH | {"grids": "main"}
+    dd_patch.CONFIG = cfg
+    dd_patch._ACTIVE = None
+    dd_patch._CACHE.clear()
+    rate = dd_patch.dd_compute_rate(x, mu, scale)
+    n0, n1 = sizes[0][0] * sizes[0][1], sizes[1][0] * sizes[1][1]
+    arm = _plain_rate(x, mu, scale)
+    assert torch.allclose(rate[n0 : n0 + n1], arm[n0 : n0 + n1])  # the hyper grid: ARM only
+    assert not torch.allclose(rate[:n0], arm[:n0])
+    assert dd_patch._n_candidates(sizes, cfg, dd_patch._HYPER)[1] == 0

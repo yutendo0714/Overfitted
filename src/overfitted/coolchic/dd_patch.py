@@ -24,6 +24,15 @@ scale = gamma * b of the coded symbol), grids ("all" or list of Cool-chic grid i
           distance (only used with weight "exp"). Same caching as "search", no compile.
           "self": no dictionary, one component L(mu, gamma * b) at the ARM mean, i.e. a
           two-scale mixture of the ARM distribution with the same alpha / gate / gamma.
+Shared head (E0022/E0023, cfg "head": a head file written by scripts/dd/universal_head.py,
+heads/<refs>_<name>.pt): a mixture head (mix: alpha and width; mixr: also a refinement
+L(mu + b d, b e^s) of the ARM component) trained offline on other images, fixed in the decoder
+and not paid for. It reads the decoder-side features and candidates of every symbol (detached,
+like gate_features) and replaces the per-grid alpha / gamma. cfg "head_adapt": "none" (default)
+or "bias" (a learnable offset of its last layer's bias, a few numbers per image, to be paid).
+The candidate settings (rule, radius, k, key, value, T, weight exp) must be the head's own.
+cfg grids: "main" puts the DD on the non-hyper grids only (where E0022's heads were trained).
+
 Only the rate model changes: the bitstream written by cc_encode.py stays ARM-only, so its file
 size is the ARM rate of the DD-trained latents; the encoder TSV reports the DD (ideal) rate.
 
@@ -69,6 +78,8 @@ from ..dd.causal import causal_offsets
 
 CONFIG: dict | None = None
 _SIZES: list[tuple[int, int]] | None = None
+_DS: list[int] | None = None  # log2 downsampling of every grid (Cool-chic order)
+_HYPER: list[bool] | None = None  # hyperlatent flags (entropy model only)
 _ORIGINAL = None
 _ACTIVE: "DDParams | None" = None  # parameters of the encoder whose forward is running
 LEARNABLE = ("alpha", "gate", "gamma", "weights", "features")
@@ -110,6 +121,71 @@ class DDParams(nn.Module):
         for i, k in enumerate(n_cand):
             if k > 0:
                 self._add(f"w_logit_{i}", k, "weights" in learn)
+        self.head = None
+        if cfg.get("head"):
+            self._load_head(cfg)
+
+    def _load_head(self, cfg: dict) -> None:
+        """The shared head of cfg["head"]: kept out of the module tree (no parameter, not in the
+        state dict: it is part of the decoder, not of the image), plus its bias offset."""
+        from pathlib import Path
+
+        from ..dd import learned_gate as lg
+        from ..paths import PROJECT_ROOT
+
+        if self.learn or self.feat_names:
+            raise ValueError("a shared head replaces learn / gate_features: use head_adapt")
+        path = Path(cfg["head"])
+        ck = torch.load(path if path.is_absolute() else PROJECT_ROOT / path, weights_only=False)
+        spec, ref, hc = ck["spec"], ck["ref"], ck["cfg"]
+        kind = spec.get("head", "mix")
+        if kind not in ("mix", "mixr") or ref["rule"] is None:
+            raise ValueError(f"{path}: only dictionary mixture heads (mix, mixr) can be used")
+        rule = ref["rule"]
+        want = {
+            "rule": rule["kind"],
+            "radius": int(rule["radius"]),
+            "k": int(rule["k"]),
+            "value": hc["value"],
+            "T": float(hc["T"]),
+            "weight": "exp",
+        }
+        if rule["kind"] == "search":
+            want["key"] = rule["key"]
+        got = {
+            k: type(v)(cfg[k]) if k in cfg and isinstance(v, int | float) else cfg.get(k)
+            for k, v in want.items()
+        }
+        if got != want:
+            raise ValueError(f"{path} was trained with {want}, the DD config has {got}")
+        model = lg.make_head(spec, int(ck["n_in"]), alpha0=hc["alpha0"], g0=hc["gamma0"])
+        model.load_state_dict(ck["state_dict"])
+        model.requires_grad_(False)
+        object.__setattr__(self, "head", model)
+        self.head_path = str(cfg["head"])
+        self.head_kind = kind
+        names = spec.get("features", lg.FEATURES_DICT)
+        self.head_names = [n for n in lg.FEATURES_DICT if n in names]
+        self.head_cands = bool(spec.get("cands"))
+        self.head_level_by = hc["level_by"]
+        self.head_g0 = float(hc["gamma0"])
+        adapt = cfg.get("head_adapt", "none")
+        if adapt not in ("none", "bias"):
+            raise ValueError(f"unknown head_adapt {adapt!r}")
+        self._add("head_bias", lg.output_bias(model).numel(), adapt == "bias")
+
+    def head_outputs(self, feats: Tensor, centres: Tensor, w: Tensor, mu: Tensor, b: Tensor):
+        """[n_out, H, W] outputs of the shared head (alpha logit, log width, [d, s])."""
+        head = self.head
+        if next(head.parameters()).device != feats.device:
+            head.to(feats.device)
+        xin = [feats.flatten(1)]
+        if self.head_cands:  # learned_gate.candidate_inputs
+            off = ((centres - mu[None]) / b[None]).clamp(-8, 8) / 4 * (w > 0)
+            xin += [off.flatten(1), w.flatten(1)]
+        x = torch.cat(xin).T
+        raw = head._raw(x) + self.scale * self.head_bias
+        return raw.T.reshape(-1, *mu.shape)
 
     def _add(self, name: str, n: int, learnable: bool) -> None:
         t = torch.zeros(n)
@@ -155,6 +231,10 @@ class DDParams(nn.Module):
             out["gate_features"] = self.feat_names
             out["feat_alpha"] = (s * self.feat_a).tolist() * rep
             out["feat_gamma"] = (s * self.feat_g).tolist() * rep
+        if self.head is not None:
+            out = {"head": self.head_path, "head_kind": self.head_kind}
+            out["head_bias"] = (s * self.head_bias).tolist()
+            return out
         if "weights" in self.learn:
             out["w_logit"] = {
                 name.removeprefix("w_logit_"): (s * t).tolist()
@@ -345,6 +425,8 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
     else:
         base = -dist / float(cfg["T"]) if cfg.get("weight", "uniform") == "exp" else None
         wk = _weights(base, valid, i)
+    if _ACTIVE is not None and _ACTIVE.head is not None:
+        return _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i)
     feats = None
     if _ACTIVE is not None and _ACTIVE.feat_names:  # decoder-side gate features (E0019)
         from ..dd.learned_gate import gate_features
@@ -360,6 +442,34 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
     return -torch.log2(torch.clamp_min(p, 2**-16))
 
 
+def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i):
+    """The mixture of the shared head (E0023): alpha, width [and the ARM refinement] per symbol,
+    from the same detached inputs as in the fixed-latent analysis (learned_gate.Gate.bits)."""
+    from ..dd.learned_gate import gate_features
+
+    d = _ACTIVE
+    level = (_DS[i] if d.head_level_by == "ds" else i) / 10
+    m, b, c, w = mu.detach(), scale.detach(), centers.detach(), wk.detach()
+    feats = gate_features(m, b, c, w, dist, level, d.head_names)
+    out = d.head_outputs(feats, c, w, m, b)
+    a = torch.where(has, torch.sigmoid(out[0]), torch.zeros_like(x))
+    width = d.head_g0 * torch.exp(out[1].clamp(-4, 4)) * scale
+    if d.head_kind == "mixr":
+        p_arm = _laplace_bin(
+            x, mu + scale * out[2].clamp(-8, 8), scale * torch.exp(out[3].clamp(-4, 4))
+        )
+    p_dict = (wk * _laplace_bin(x_dd[None], centers, width[None])).sum(0)
+    p = (1 - a) * p_arm + a * p_dict
+    return -torch.log2(torch.clamp_min(p, 2**-16))
+
+
+def _on(i: int) -> bool:
+    grids = CONFIG.get("grids", "all")
+    if grids == "main":
+        return _HYPER is not None and not _HYPER[i]
+    return grids == "all" or i in grids
+
+
 def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
     """Drop-in replacement for coolchic.component.core.arm.compute_rate."""
     if (
@@ -370,7 +480,6 @@ def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
     ):
         return _ORIGINAL(x, expectation, scale)
     global _TRAIN_STEP
-    grids = CONFIG.get("grids", "all")
     rule = CONFIG.get("rule", "window")
     search = rule in SEARCHED
     if search:
@@ -386,7 +495,7 @@ def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
         n = h * w
         xi, mi, si = (v[ptr : ptr + n].view(h, w) for v in (x, expectation, scale))
         cand = None
-        on = grids == "all" or i in grids
+        on = _on(i)
         if on and search:
             cand = _search_candidates(xi, mi, si, i, grids_r)
         elif on and rule == "self":
@@ -412,6 +521,8 @@ def enable(cfg: dict) -> None:
         raise ValueError(f"unknown DD rule {cfg.get('rule')!r}, expected one of {RULES}")
     if cfg.get("gate_features") and cfg.get("rule", "window") == "window":
         raise ValueError("gate_features need the search, random or self rule")
+    if cfg.get("head") and cfg.get("rule", "window") not in SEARCHED:
+        raise ValueError("a shared head needs the search or random rule")
     import coolchic.component.core.arm as arm_mod
     import coolchic.component.core.coolchic as cc_mod
     import coolchic.nnquant.rdoq as rdoq_mod
@@ -425,14 +536,17 @@ def enable(cfg: dict) -> None:
     orig_init = cc_mod.CoolChicEncoder.__init__
 
     def init(self, param):
-        global _SIZES
+        global _SIZES, _DS, _HYPER
         orig_init(self, param)
         _SIZES = [tuple(s[-2:]) for s in param.size_per_latent]
-        if CONFIG.get("learn"):
-            self.dd = DDParams(_n_candidates(_SIZES, CONFIG), CONFIG)
+        img_h = param.img_size[0]
+        _DS = [int(math.ceil(math.log2(img_h / h))) if h else 0 for h, _ in _SIZES]
+        _HYPER = [bool(f) for f in param.flag_is_hyperlatent]
+        if CONFIG.get("learn") or CONFIG.get("head"):
+            self.dd = DDParams(_n_candidates(_SIZES, CONFIG, _HYPER), CONFIG)
 
     cc_mod.CoolChicEncoder.__init__ = init
-    if not CONFIG.get("learn"):
+    if not (CONFIG.get("learn") or CONFIG.get("head")):
         return
 
     orig_get_param = cc_mod.CoolChicEncoder.get_param
@@ -465,13 +579,21 @@ def enable(cfg: dict) -> None:
     train_mod.test = test_and_report
 
 
-def _n_candidates(sizes: list[tuple[int, int]], cfg: dict) -> list[int]:
+def _n_candidates(
+    sizes: list[tuple[int, int]], cfg: dict, hyper: list[bool] | None = None
+) -> list[int]:
     grids = cfg.get("grids", "all")
     out = []
     for i, (_, w) in enumerate(sizes):
         rule = cfg.get("rule", "window")
         n = 1 if rule == "self" else len(causal_offsets(w, int(cfg.get("radius", 0))))
-        if grids != "all" and i not in grids:
+        if grids == "main":
+            if hyper is None:
+                raise ValueError('grids "main" needs the hyperlatent flags')
+            on = not hyper[i]
+        else:
+            on = grids == "all" or i in grids
+        if not on:
             n = 0
         elif rule in SEARCHED and n:
             n = int(cfg["k"])

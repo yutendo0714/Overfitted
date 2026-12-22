@@ -116,4 +116,6 @@ def read_finetune(job: FinetuneJob) -> dict:
     for key in ("alpha", "gamma", "slope"):
         for i, v in enumerate(params.get(key, [])):
             out[f"dd_{key}_g{i}"] = v
+    for i, v in enumerate(params.get("head_bias", [])):  # shared head (E0023)
+        out[f"dd_head_bias_{i}"] = v
     return out
