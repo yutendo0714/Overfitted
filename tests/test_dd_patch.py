@@ -346,7 +346,9 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
             assert not torch.allclose(model.bits(sh0), want, atol=1e-4)
 
 
-@pytest.mark.parametrize("sparse", [{"gate_log2b": -0.5}, {"skip_flat": True}])
+@pytest.mark.parametrize(
+    "sparse", [{"gate_log2b": -0.5}, {"skip_flat": True}, {"gate_random": 0.4, "gate_seed": 3}]
+)
 def test_sparse_head_keeps_the_arm_elsewhere(grids, tmp_path, sparse):
     """Sparse DD (E0034): the head's rate on the kept symbols, the plain ARM rate elsewhere."""
     sizes, x, mu, scale = grids
@@ -359,15 +361,19 @@ def test_sparse_head_keeps_the_arm_elsewhere(grids, tmp_path, sparse):
         dense = dd_patch.dd_compute_rate(x, mu, scale)
     dd_patch.CONFIG = cfg | sparse
     dd_patch._CACHE.clear()
+    dd_patch._RAND_KEEP.clear()
     dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg | sparse)
     with torch.no_grad():
         got = dd_patch.dd_compute_rate(x, mu, scale)
     plain = _plain_rate(x, mu, scale)
     keep, ptr = [], 0
-    for h, w in sizes:
+    for i, (h, w) in enumerate(sizes):
         t, b = (v[ptr : ptr + h * w].view(h, w) for v in (x, scale))
         if "gate_log2b" in sparse:
             k = torch.log2(b) > sparse["gate_log2b"]
+        elif "gate_random" in sparse:
+            g = torch.Generator().manual_seed(1000 * 3 + i)
+            k = torch.rand((h, w), generator=g) < 0.4
         else:
             k = (dd_patch._shifts(torch.round(t), dd_patch.TEMPLATE_OFFSETS, 1) != 0).any(0)
         keep.append(k.flatten())
@@ -394,9 +400,10 @@ def test_shared_head_config_is_checked(grids, tmp_path):
         dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
     with pytest.raises(ValueError):
         dd_patch.enable(CFG | {"head": str(tmp_path / "h.pt")})  # window rule
-    with pytest.raises(ValueError):  # sparse DD without a head
-        cfg = CFG | SEARCH | {"gate_log2b": -1.0}
-        dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    for gate in ({"gate_log2b": 0.0}, {"skip_flat": True}, {"gate_random": 0.5}):
+        with pytest.raises(ValueError):  # sparse DD without a head
+            cfg = CFG | SEARCH | gate
+            dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
 
 
 def test_main_grids_only(grids):

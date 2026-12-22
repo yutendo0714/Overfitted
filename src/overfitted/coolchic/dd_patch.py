@@ -35,7 +35,9 @@ cfg grids: "main" puts the DD on the non-hyper grids only (where E0022's heads w
 Sparse DD (E0034), with a head: cfg "gate_log2b" tau keeps the head's mixture only on the
 symbols with log2(b) > tau, and cfg "skip_flat" only where the template (the four causal
 neighbours) is not all zero; the other symbols get the plain ARM (no refinement either), so a
-decoder would search and run the head only on the kept symbols.
+decoder would search and run the head only on the kept symbols. cfg "gate_random" p (control,
+E0035): a fixed pseudo-random subset with probability p per symbol (seeded by cfg "gate_seed"
+and the grid index, so a decoder could draw it too).
 
 Only the rate model changes: the bitstream written by cc_encode.py stays ARM-only, so its file
 size is the ARM rate of the DD-trained latents; the encoder TSV reports the DD (ideal) rate.
@@ -128,8 +130,12 @@ class DDParams(nn.Module):
         self.head = None
         if cfg.get("head"):
             self._load_head(cfg)
-        elif cfg.get("gate_log2b") is not None or cfg.get("skip_flat"):
-            raise ValueError("gate_log2b / skip_flat (sparse DD) go with a shared head")
+        elif (
+            cfg.get("gate_log2b") is not None
+            or cfg.get("gate_random") is not None
+            or (cfg.get("skip_flat"))
+        ):
+            raise ValueError("gate_log2b / skip_flat / gate_random (sparse DD) need a head")
 
     def _load_head(self, cfg: dict) -> None:
         """The shared head of cfg["head"]: kept out of the module tree (no parameter, not in the
@@ -370,6 +376,7 @@ def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict, i: int) -> Tenso
 
 
 _CACHE: dict[int, tuple] = {}  # grid index -> (fingerprint, q, valid, dist, r, spatial dist)
+_RAND_KEEP: dict[tuple, Tensor] = {}  # (grid index, shape) -> the gate_random subset
 SEARCHED = ("search", "random")  # rules whose candidate positions are cached between refreshes
 RULES = ("window", *SEARCHED, "self")
 _TRAIN_STEP = 0
@@ -518,18 +525,26 @@ def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i, scs, valid,
         )
     p_dict = (wk * _laplace_bin(x_dd[None], centers, width[None])).sum(0)
     p = (1 - a) * p_arm + a * p_dict
-    keep = _sparse_keep(x, b)
+    keep = _sparse_keep(x, b, i)
     if keep is not None:
         p = torch.where(keep, p, p_plain)
     return -torch.log2(torch.clamp_min(p, 2**-16))
 
 
-def _sparse_keep(x: Tensor, b: Tensor) -> Tensor | None:
-    """Symbols on which a sparse DD runs (cfg gate_log2b / skip_flat, E0034); None: all."""
+def _sparse_keep(x: Tensor, b: Tensor, i: int) -> Tensor | None:
+    """Symbols on which a sparse DD runs (cfg gate_log2b / skip_flat / gate_random, E0034 /
+    E0035) on grid i; None: all."""
     keep = None
     tau = CONFIG.get("gate_log2b")
     if tau is not None:
         keep = torch.log2(b) > float(tau)
+    p = CONFIG.get("gate_random")
+    if p is not None:
+        key = (i, tuple(x.shape))
+        if key not in _RAND_KEEP:
+            g = torch.Generator().manual_seed(1000 * int(CONFIG.get("gate_seed", 0)) + i)
+            _RAND_KEEP[key] = (torch.rand(x.shape, generator=g) < float(p)).to(x.device)
+        keep = _RAND_KEEP[key] if keep is None else keep & _RAND_KEEP[key]
     if CONFIG.get("skip_flat"):
         tmpl = _shifts(torch.round(x.detach()), TEMPLATE_OFFSETS, 1)
         busy = (tmpl != 0).any(0)
@@ -602,6 +617,7 @@ def enable(cfg: dict) -> None:
     import coolchic.nnquant.rdoq as rdoq_mod
 
     CONFIG = dict(cfg)
+    _RAND_KEEP.clear()
     if _ORIGINAL is None:
         _ORIGINAL = arm_mod.compute_rate
     cc_mod.compute_rate = dd_compute_rate

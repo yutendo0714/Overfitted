@@ -1,0 +1,31 @@
+# E0035: the sparse DD of E0034 in the encode loop. E0006's fine-tune protocol from E0001's
+# Kodak dev states (lambda 1e-3), with E0026's shared s8-tmpl heads (trained on the 18 other
+# Kodak images, fixed in the decoder, nothing sent). The gates keep the head's mixture only on
+# the symbols a decoder selects before decoding them (dd_patch: gate_log2b, skip_flat), the
+# others get the plain ARM. Compared with E0006's j0p on the float J
+# (summarize_finetune.py outputs/E0006/results.csv outputs/E0035/results.csv).
+# (docs/experiments/E0035_sparse-dd-finetune.md)
+exp_id: E0035
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+_s8: &s8 {alpha: 0.05, gamma: 0.25, rule: search, key: tmpl, radius: 8, k: 8, refresh: 200,
+          value: cres, weight: exp, T: 4.0, grids: main,
+          head: outputs/E0026/feedback/heads/s8-tmpl_mixr-fc8.pt}
+variants:
+  - {name: s8, dd: *s8}                                         # dense (all symbols)
+  - {name: s8-b3, dd: {<<: *s8, gate_log2b: -3.0}}              # log2 b > -3 (E0034: 46% / 0.92)
+  - {name: s8-b3-flat, dd: {<<: *s8, gate_log2b: -3.0, skip_flat: true}}  # and template not 0
+  - {name: s8-rand50, dd: {<<: *s8, gate_random: 0.5, gate_seed: 0}}     # control: random half
+  - name: fb8                                                   # dense, = E0033's hop-dd head
+    dd: {alpha: 0.05, gamma: 0.25, rule: search, key: tmpl, radius: 8, k: 8, refresh: 200,
+         value: cres, weight: exp, T: 4.0, grids: main,
+         head: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
