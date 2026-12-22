@@ -1,0 +1,6 @@
+# E0038: the 82 states with the total of E0037's pool (2,020,335 kept symbols of Kodak's 18 states,
+# 131072 per state at most): 24638 kept symbols per state. Against E0037's fbg heads (same pool
+# size, 18 states): more images at the same number of symbols. Same settings otherwise.
+_base_: E0038_sparse-corpus.yaml
+name: sparse-n82eq
+train_per_state: 24638

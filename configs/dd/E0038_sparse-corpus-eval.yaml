@@ -1,0 +1,82 @@
+# E0038: under the sparse DD's gate (log2 b > -3, template not all zero), the sparse heads trained
+# on 82 states (65536 kept symbols each), on 18 states (131072 each) and on 82 states with the 18
+# states' pool size (24638 each), three seeds each. References:
+# E0031's ungated heads of the 82 states (feedback from every position: a sparse decoder cannot
+# compute it) and E0037's sparse heads (18 states, 131072 kept symbols per state, no per-candidate
+# inputs). (docs/experiments/E0038_sparse-corpus.md, scripts/dd/sparse_dd.py)
+exp_id: E0038
+name: eval
+device: cpu
+seed: 0
+heads:
+  - {name: spn82-s0_fc8, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82-s0_fc32, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82-s0_fc8-bsd, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn82-s0_fc32-bsd, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82-s0_fc64-bsd, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn82-s1_fc8, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82-s1_fc32, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82-s1_fc8-bsd, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn82-s1_fc32-bsd, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82-s1_fc64-bsd, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn82-s2_fc8, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82-s2_fc32, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82-s2_fc8-bsd, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn82-s2_fc32-bsd, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82-s2_fc64-bsd, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn18-s0_fc8, path: outputs/E0038/sparse-n18-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn18-s0_fc32, path: outputs/E0038/sparse-n18-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn18-s0_fc8-bsd, path: outputs/E0038/sparse-n18-s0/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn18-s0_fc32-bsd, path: outputs/E0038/sparse-n18-s0/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn18-s0_fc64-bsd, path: outputs/E0038/sparse-n18-s0/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn18-s1_fc8, path: outputs/E0038/sparse-n18-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn18-s1_fc32, path: outputs/E0038/sparse-n18-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn18-s1_fc8-bsd, path: outputs/E0038/sparse-n18-s1/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn18-s1_fc32-bsd, path: outputs/E0038/sparse-n18-s1/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn18-s1_fc64-bsd, path: outputs/E0038/sparse-n18-s1/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn18-s2_fc8, path: outputs/E0038/sparse-n18-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn18-s2_fc32, path: outputs/E0038/sparse-n18-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn18-s2_fc8-bsd, path: outputs/E0038/sparse-n18-s2/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn18-s2_fc32-bsd, path: outputs/E0038/sparse-n18-s2/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn18-s2_fc64-bsd, path: outputs/E0038/sparse-n18-s2/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn82eq-s0_fc8, path: outputs/E0038/sparse-n82eq-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82eq-s0_fc32, path: outputs/E0038/sparse-n82eq-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82eq-s0_fc8-bsd, path: outputs/E0038/sparse-n82eq-s0/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn82eq-s0_fc32-bsd, path: outputs/E0038/sparse-n82eq-s0/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82eq-s0_fc64-bsd, path: outputs/E0038/sparse-n82eq-s0/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn82eq-s1_fc8, path: outputs/E0038/sparse-n82eq-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82eq-s1_fc32, path: outputs/E0038/sparse-n82eq-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82eq-s1_fc8-bsd, path: outputs/E0038/sparse-n82eq-s1/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn82eq-s1_fc32-bsd, path: outputs/E0038/sparse-n82eq-s1/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82eq-s1_fc64-bsd, path: outputs/E0038/sparse-n82eq-s1/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: spn82eq-s2_fc8, path: outputs/E0038/sparse-n82eq-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82eq-s2_fc32, path: outputs/E0038/sparse-n82eq-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82eq-s2_fc8-bsd, path: outputs/E0038/sparse-n82eq-s2/heads/s8-tmpl-fbg_mixr-fc8-bsd.pt}
+  - {name: spn82eq-s2_fc32-bsd, path: outputs/E0038/sparse-n82eq-s2/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82eq-s2_fc64-bsd, path: outputs/E0038/sparse-n82eq-s2/heads/s8-tmpl-fbg_mixr-fc64-bsd.pt}
+  - {name: dn82-s0_fc64-bsd, path: outputs/E0031/n82-s0/heads/s8-tmpl-fb_mixr-fc64-bsd.pt}
+  - {name: dn82-s1_fc64-bsd, path: outputs/E0031/n82-s1/heads/s8-tmpl-fb_mixr-fc64-bsd.pt}
+  - {name: dn82-s2_fc64-bsd, path: outputs/E0031/n82-s2/heads/s8-tmpl-fb_mixr-fc64-bsd.pt}
+  - {name: dn82-s0_fc8-bsd, path: outputs/E0031/n82-s0/heads/s8-tmpl-fb_mixr-fc8-bsd.pt}
+  - {name: dn82-s0_fc32-bsd, path: outputs/E0031/n82-s0/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: dn82-s1_fc8-bsd, path: outputs/E0031/n82-s1/heads/s8-tmpl-fb_mixr-fc8-bsd.pt}
+  - {name: dn82-s1_fc32-bsd, path: outputs/E0031/n82-s1/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: dn82-s2_fc8-bsd, path: outputs/E0031/n82-s2/heads/s8-tmpl-fb_mixr-fc8-bsd.pt}
+  - {name: dn82-s2_fc32-bsd, path: outputs/E0031/n82-s2/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: fbg37-s0_fc8, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg37-s0_fc32, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg37-s1_fc8, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg37-s1_fc32, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg37-s2_fc8, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg37-s2_fc32, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+fractions: [0.3]
+b_thresholds: [-3.0]

@@ -1,0 +1,23 @@
+# E0038: the sparse DD's shared heads (E0036 / E0037: trained on the kept symbols only, the
+# dictionary feedback counted on the searched positions) with more training images (E0031: 82
+# states = Kodak's 18 + E0030's 64), with and without the per-candidate inputs (bsd, E0032).
+# 65536 kept symbols per state (E0031's memory budget); run with seed=0 / 1 / 2. Evaluated under
+# the gate with scripts/dd/sparse_dd.py (E0038_sparse-corpus-eval.yaml).
+# (docs/experiments/E0038_sparse-corpus.md, scripts/dd/universal_head.py)
+_base_: E0031_corpus-head.yaml
+exp_id: E0038
+name: sparse-n82
+train_gate: {log2b: -3.0, skip_flat: true}
+refs:
+  - {name: s8-tmpl-fbg, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8,
+     feedback_gate: {log2b: -3.0, skip_flat: true}, cand_extra: true}
+heads:
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s8-tmpl-fbg]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, refs: [s8-tmpl-fbg]}
+  - {name: mixr-fc8-bsd, head: mixr, kind: mlp, hidden: 8, cands: true, cand_extra: [b, sd],
+     refs: [s8-tmpl-fbg]}
+  - {name: mixr-fc32-bsd, head: mixr, kind: mlp, hidden: 32, cands: true, cand_extra: [b, sd],
+     refs: [s8-tmpl-fbg]}
+  - {name: mixr-fc64-bsd, head: mixr, kind: mlp, hidden: 64, cands: true, cand_extra: [b, sd],
+     refs: [s8-tmpl-fbg]}
