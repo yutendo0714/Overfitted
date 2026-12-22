@@ -32,6 +32,10 @@ like gate_features) and replaces the per-grid alpha / gamma. cfg "head_adapt": "
 or "bias" (a learnable offset of its last layer's bias, a few numbers per image, to be paid).
 The candidate settings (rule, radius, k, key, value, T, weight exp) must be the head's own.
 cfg grids: "main" puts the DD on the non-hyper grids only (where E0022's heads were trained).
+Sparse DD (E0034), with a head: cfg "gate_log2b" tau keeps the head's mixture only on the
+symbols with log2(b) > tau, and cfg "skip_flat" only where the template (the four causal
+neighbours) is not all zero; the other symbols get the plain ARM (no refinement either), so a
+decoder would search and run the head only on the kept symbols.
 
 Only the rate model changes: the bitstream written by cc_encode.py stays ARM-only, so its file
 size is the ARM rate of the DD-trained latents; the encoder TSV reports the DD (ideal) rate.
@@ -124,6 +128,8 @@ class DDParams(nn.Module):
         self.head = None
         if cfg.get("head"):
             self._load_head(cfg)
+        elif cfg.get("gate_log2b") is not None or cfg.get("skip_flat"):
+            raise ValueError("gate_log2b / skip_flat (sparse DD) go with a shared head")
 
     def _load_head(self, cfg: dict) -> None:
         """The shared head of cfg["head"]: kept out of the module tree (no parameter, not in the
@@ -503,6 +509,7 @@ def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i, scs, valid,
         else:
             extra.append(torch.log1p(sd) / 4 * valid)
     out = d.head_outputs(feats, c, w, m, b, extra)
+    p_plain = p_arm
     a = torch.where(has, torch.sigmoid(out[0]), torch.zeros_like(x))
     width = d.head_g0 * torch.exp(out[1].clamp(-4, 4)) * scale
     if d.head_kind == "mixr":
@@ -511,7 +518,23 @@ def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i, scs, valid,
         )
     p_dict = (wk * _laplace_bin(x_dd[None], centers, width[None])).sum(0)
     p = (1 - a) * p_arm + a * p_dict
+    keep = _sparse_keep(x, b)
+    if keep is not None:
+        p = torch.where(keep, p, p_plain)
     return -torch.log2(torch.clamp_min(p, 2**-16))
+
+
+def _sparse_keep(x: Tensor, b: Tensor) -> Tensor | None:
+    """Symbols on which a sparse DD runs (cfg gate_log2b / skip_flat, E0034); None: all."""
+    keep = None
+    tau = CONFIG.get("gate_log2b")
+    if tau is not None:
+        keep = torch.log2(b) > float(tau)
+    if CONFIG.get("skip_flat"):
+        tmpl = _shifts(torch.round(x.detach()), TEMPLATE_OFFSETS, 1)
+        busy = (tmpl != 0).any(0)
+        keep = busy if keep is None else keep & busy
+    return keep
 
 
 def _on(i: int) -> bool:

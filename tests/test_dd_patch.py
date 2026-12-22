@@ -346,6 +346,37 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
             assert not torch.allclose(model.bits(sh0), want, atol=1e-4)
 
 
+@pytest.mark.parametrize("sparse", [{"gate_log2b": -0.5}, {"skip_flat": True}])
+def test_sparse_head_keeps_the_arm_elsewhere(grids, tmp_path, sparse):
+    """Sparse DD (E0034): the head's rate on the kept symbols, the plain ARM rate elsewhere."""
+    sizes, x, mu, scale = grids
+    _save_head(tmp_path / "h.pt", "mixr", randomise=True)
+    cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt")}
+    dd_patch.CONFIG = cfg
+    dd_patch._CACHE.clear()
+    dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    with torch.no_grad():
+        dense = dd_patch.dd_compute_rate(x, mu, scale)
+    dd_patch.CONFIG = cfg | sparse
+    dd_patch._CACHE.clear()
+    dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg | sparse)
+    with torch.no_grad():
+        got = dd_patch.dd_compute_rate(x, mu, scale)
+    plain = _plain_rate(x, mu, scale)
+    keep, ptr = [], 0
+    for h, w in sizes:
+        t, b = (v[ptr : ptr + h * w].view(h, w) for v in (x, scale))
+        if "gate_log2b" in sparse:
+            k = torch.log2(b) > sparse["gate_log2b"]
+        else:
+            k = (dd_patch._shifts(torch.round(t), dd_patch.TEMPLATE_OFFSETS, 1) != 0).any(0)
+        keep.append(k.flatten())
+        ptr += h * w
+    keep = torch.cat(keep)
+    assert 0 < int(keep.sum()) < keep.numel()  # both cases occur
+    assert torch.allclose(got, torch.where(keep, dense, plain), atol=1e-6)
+
+
 def test_shared_head_config_is_checked(grids, tmp_path):
     sizes = grids[0]
     _save_head(tmp_path / "h.pt")
@@ -363,6 +394,9 @@ def test_shared_head_config_is_checked(grids, tmp_path):
         dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
     with pytest.raises(ValueError):
         dd_patch.enable(CFG | {"head": str(tmp_path / "h.pt")})  # window rule
+    with pytest.raises(ValueError):  # sparse DD without a head
+        cfg = CFG | SEARCH | {"gate_log2b": -1.0}
+        dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
 
 
 def test_main_grids_only(grids):
