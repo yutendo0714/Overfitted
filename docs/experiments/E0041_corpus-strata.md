@@ -5,9 +5,9 @@
 | ID | E0041 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0041](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0041) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `43cc0e5` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`E0041_corpus-strata-eval.yaml`](../../configs/dd/E0041_corpus-strata-eval.yaml)、対照 [`E0041_corpus-strata-controls.yaml`](../../configs/dd/E0041_corpus-strata-controls.yaml) |
 | コマンド | `image_selfsim.py E0041 ovf-train-768 --measures g16 l16 d8` (tmux の `E0041-selfsim`、GPU)、`sparse_dd.py configs/dd/E0041_corpus-strata-eval.yaml` → `universal_head.py configs/dd/E0041_corpus-strata-controls.yaml` (`E0041-eval`、CPU) |
 | 出力 | `outputs/E0041/` |
@@ -27,11 +27,13 @@ Kodak の 18 枚で学習したヘッド (E0037 の疎な fbg、E0026 の全位�
 画像ごとの節約を、門の中の節約 (疎) と全位置の節約で測る。そのうえで、内容のスケール、画素領域の自己相似度 (E0009 の g16・l16・d8)、レートと比べる。
 
 仮説 (画像ごとの節約は、主潜在の ARM のビットに対する %、seed 3 本の平均):
-- H-ST1 (内容のスケール): 疎な DD (fbg fc8、門の中) の節約は、縮小した画像のほうが、元の解像度の切り出しより大きい。DIV2K と CLIC の両方で、群の中央値の差が 0 より大きい。
+- H-ST1 (内容のスケール): 疎な DD (fbg fc8、門の中) の節約は、縮小した画像のほうが、元の解像度の切り出しより大きい。
+  - 基準: 値は負が良い (ビットが減る)。DIV2K と CLIC の両方で、群の中央値の差 (縮小 − 切り出し) が負。
   - 理由: 縮小すると、元の画像で 15〜25 画素の周期を持つ構造 (窓、格子、模様) が、y0 の探索半径 8 の中に入る。縁や細部の密度も上がる。
     元の解像度の切り出しは、画素の尺度ではなめらかな面やセンサーの雑音が多い。
   - 対立: 切り出しのほうが、エイリアシングのない細部がそのまま繰り返されるので、一致がよく効く。
-- H-ST2 (自己相似度): 64 枚の中で、画像ごとの節約は、画素領域の細部の自己相似度 d8 (rel < 0.3 の割合) と順位相関する (Spearman ρ ≥ 0.5)。
+- H-ST2 (自己相似度): 64 枚の中で、画像ごとの節約は、画素領域の細部の自己相似度 d8 (rel < 0.3 の割合) と順位相関する。
+  - 基準: 節約は負が良いので、Spearman ρ ≤ −0.5。
   g16 (なめらかな面を含む繰り返し) との相関は、d8 より弱い。
   - E0010 の Kodak の中では ρ=+0.27 だった。幅の広い 64 枚なら現れる、という予想である。
 - H-ST3 (対照): 辞書を使わない対照 (E0026 の self-fb param1-arm32。ARM の局所の当たりの率だけで ARM の分布を直す) の節約は、d8 と相関しない (|ρ| < 0.3)。
@@ -52,9 +54,14 @@ Kodak の 18 枚で学習したヘッド (E0037 の疎な fbg、E0026 の全位�
 - 評価
   - `sparse_dd.py` (CPU): fbg は門の中の節約 (saved_pct × gain_kept)、densefb は全位置の節約と門の中に残る割合。
   - `universal_head.py` の `heads_from: E0026/feedback`: 対照と、densefb の seed 0 (2 つのスクリプトの値が一致するかの確認)。
-    1 状態のスモークで、同じヘッドの値が一致した (−0.086%)。
+    1 状態のスモークで、同じヘッドの値が一致した (−0.086%、どちらも CPU)。
+    E0026 の行 (GPU で計算) と E0037 の評価 (CPU) では、同じヘッドで最大 0.013 pt (kodim03)、ほかは 0.004 pt 以下ずれる。GPU と CPU の浮動小数点の差である。
 - 画素領域の自己相似度: `image_selfsim.py` で g16・l16・d8 (E0009 と同じ定義)。GPU で小さく回す (上限 1.5 GB)。
-- 集計: `scripts/dd/corpus_strata.py` (これから書く)。群 (div2k・clic × 縮小・切り出し) ごとの中央値と、Spearman の順位相関。
+- 集計: [`scripts/dd/corpus_strata.py`](../../scripts/dd/corpus_strata.py)。
+  - 群 (div2k・clic × 縮小・切り出し) ごとの中央値。
+  - 縮小 − 切り出しの中央値の差と、その並べ替え検定の p 値。
+  - Spearman の順位相関 (64 枚全体、縮小だけ、切り出しだけ)。
+  - Kodak 開発用 6 枚と大きい 6 枚は、E0037 の評価と E0026 の行から並べる。
 
 ## 結果
 
