@@ -1,0 +1,26 @@
+# E0023 (large images, div2k-valid): the shared head of E0022 (trained on Kodak only) as the DD of the
+# E0013 fine-tune protocol; compared with E0013's j0p and s32-learn
+# (summarize_finetune.py outputs/E0013/results.csv outputs/E0023/results.csv).
+# (docs/experiments/E0023_dd-finetune-universal.md)
+exp_id: E0023
+image_set: div2k-valid
+images: ["0828", "0892", "0845", "0829"]
+lmbdas: [0.001]
+source: "E0013/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+variants:
+  - name: s32-univ
+    dd: {alpha: 0.05, gamma: 0.25, rule: search, key: coarse+tmpl, radius: 32, k: 8,
+         refresh: 200, value: cres, weight: exp, T: 4.0, grids: main,
+         head: outputs/E0022/universal/heads/s32_mixr-fc32.pt}
+  - name: s32-univ-bias
+    dd: {alpha: 0.05, gamma: 0.25, rule: search, key: coarse+tmpl, radius: 32, k: 8,
+         refresh: 200, value: cres, weight: exp, T: 4.0, grids: main,
+         head: outputs/E0022/universal/heads/s32_mixr-fc32.pt, head_adapt: bias,
+         param_scale: 20.0}
+n_workers: 1
+threads_per_job: 4
+wandb_mode: null
