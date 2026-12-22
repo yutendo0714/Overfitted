@@ -38,7 +38,7 @@ from overfitted.coolchic.state import extract_state
 from overfitted.dd import learned_gate as lg
 from overfitted.dd.headroom import _template, prepare
 from overfitted.dd.mixture import bits
-from overfitted.paths import PROJECT_ROOT
+from overfitted.paths import PROJECT_ROOT, workdir_meta
 from overfitted.utils.runs import start_run
 
 
@@ -93,7 +93,7 @@ def main() -> None:
         heads[name] = load_head(path, device)
     for wd in states:
         t0 = time.time()
-        parts = wd.rstrip("/").split("/")
+        meta = workdir_meta(wd)
         st = extract_state(Path(wd))
         grids = [gi for gi in prepare(st, device, arm="float") if not gi.grid.is_hyper]
         # template all zero, in the symbol order of learned_gate.collect (grid by grid, raster)
@@ -122,8 +122,10 @@ def main() -> None:
             saved = (arm - mix).double()
             total = float(saved.sum())
             base = {
-                "set": parts[-3],
-                "stem": parts[-2],
+                "set": meta["set"],
+                "stem": meta["stem"],
+                "tag": meta["tag"],
+                "lmbda": meta["lmbda"],
                 "head": hname,
                 "n_symbols": s.n,
                 "arm_bits": float(arm.sum()),
@@ -170,8 +172,8 @@ def main() -> None:
             del s, sh, mix, arm, saved, orders
         del collected
         print(
-            f"{parts[-2]}: {len(heads)} heads, template all zero {float(tz.double().mean()):.3f}"
-            f" {time.time() - t0:.0f}s",
+            f"{meta['stem']} {meta['tag']}: {len(heads)} heads,"
+            f" template all zero {float(tz.double().mean()):.3f} {time.time() - t0:.0f}s",
             flush=True,
         )
         del grids, tz
