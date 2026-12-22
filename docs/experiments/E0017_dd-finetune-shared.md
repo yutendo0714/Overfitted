@@ -5,9 +5,9 @@
 | ID | E0017 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0017](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0017) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `61e5cde` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0017_dd-finetune-shared.yaml`](../../configs/coolchic/E0017_dd-finetune-shared.yaml) |
 | コマンド | `scripts/tmux/run.sh E0017-finetune python scripts/coolchic/finetune_batch.py configs/coolchic/E0017_dd-finetune-shared.yaml` |
 | 出力 | `outputs/E0017/`、一覧は `outputs/E0017/results.csv` |
