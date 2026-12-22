@@ -8,6 +8,9 @@ Each (image, lambda) job runs cc_encode.py in outputs/<exp_id>/<set>/<stem>/lmbd
 finishes, its training curve and final numbers go to its own wandb run (group = exp_id) and a row
 is appended to outputs/<exp_id>/results.csv. Jobs whose decoder TSV already exists are skipped,
 so a stopped batch can be restarted with the same command.
+
+Job order: image-major (all lambdas of an image together, the default) or, with
+order=lambda-major, every image of the first lambda of `lmbdas` before the next lambda.
 """
 
 import argparse
@@ -84,6 +87,10 @@ def build_jobs(cfg) -> list[EncodeJob]:
                             dd=dd,
                         )
                     )
+    if cfg.get("order", "image-major") == "lambda-major":
+        # all images of the first lambda of the list first (stable: image order kept inside)
+        rank = {float(lm): i for i, lm in enumerate(cfg.lmbdas)}
+        jobs.sort(key=lambda j: rank[j.lmbda])
     return jobs
 
 
