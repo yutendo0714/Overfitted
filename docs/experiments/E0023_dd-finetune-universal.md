@@ -5,11 +5,11 @@
 | ID | E0023 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | queued |
+| 状態 | running |
 | wandb | [group E0023](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0023) |
 | コード | commit `d80b414` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0023_dd-finetune-universal-kodak.yaml`](../../configs/coolchic/E0023_dd-finetune-universal-kodak.yaml)、大きい画像は `-div2k.yaml`・`-clic.yaml` |
-| コマンド | `python scripts/coolchic/finetune_batch.py configs/coolchic/E0023_dd-finetune-universal-kodak.yaml` (tmux の `E0023-kodak`、E0010-finetune のあと) |
+| コマンド | `python scripts/coolchic/finetune_batch.py configs/coolchic/E0023_dd-finetune-universal-kodak.yaml` (tmux の `E0023-kodak`、19:59 開始) |
 | 出力 | `outputs/E0023/results.csv` |
 
 ## 目的・仮説
