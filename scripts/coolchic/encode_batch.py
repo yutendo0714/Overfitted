@@ -13,6 +13,7 @@ so a stopped batch can be restarted with the same command.
 import argparse
 import concurrent.futures as cf
 import csv
+import signal
 import time
 from pathlib import Path
 
@@ -108,6 +109,13 @@ def main() -> None:
             print(" ".join(j.command()))
         return
 
+    def _interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    # tmux kill-window sends SIGHUP; kill sends SIGTERM: stop the encodes in all cases
+    signal.signal(signal.SIGTERM, _interrupt)
+    signal.signal(signal.SIGHUP, _interrupt)
+
     results_csv = OUTPUT_ROOT / cfg.exp_id / "results.csv"
     t_start = time.time()
     n_done = 0
@@ -133,9 +141,13 @@ def main() -> None:
                 flush=True,
             )
     except KeyboardInterrupt:
-        print("interrupted: stopping running encodes (their workdirs stay incomplete)", flush=True)
+        # stop first: stdout may be a pipe (tee) that died with the same Ctrl-C
         stop_all()
         pool.shutdown(wait=True, cancel_futures=True)
+        try:
+            print("interrupted: running encodes stopped (their workdirs stay incomplete)")
+        except OSError:
+            pass
         raise SystemExit(130) from None
     pool.shutdown(wait=True)
     print(f"done in {(time.time() - t_start) / 60:.1f} min", flush=True)
