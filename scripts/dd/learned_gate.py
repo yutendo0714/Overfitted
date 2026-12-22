@@ -138,7 +138,8 @@ def main() -> None:
         pd.DataFrame(rows).to_csv(part.with_suffix(".tmp"), index=False)
         part.with_suffix(".tmp").replace(part)
         print(f"[{i + 1}/{len(workdirs)}] {wp[-2]} {wp[-1]} {time.time() - ts:.0f}s", flush=True)
-    df = pd.concat([pd.read_csv(p) for p in parts], ignore_index=True)
+    text = {"stem": str, "set": str}  # "0828" stays a name
+    df = pd.concat([pd.read_csv(p, dtype=text) for p in parts], ignore_index=True)
     out = run.out_dir / "rows.csv"
     df.to_csv(out, index=False)
     import wandb
