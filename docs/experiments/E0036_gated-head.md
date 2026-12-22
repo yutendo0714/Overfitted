@@ -9,7 +9,7 @@
 | wandb | [group E0036](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0036) |
 | コード | commit `b51a965` (branch `phase/P01-dd-headroom`)。universal_head.py の `train_gate`、sparse_dd.py の名前つきヘッド |
 | 設定 | [`E0036_gated-head.yaml`](../../configs/dd/E0036_gated-head.yaml)、[`-after`](../../configs/dd/E0036_gated-head-after.yaml)、評価 [`E0036_gated-eval.yaml`](../../configs/dd/E0036_gated-eval.yaml) |
-| コマンド | `universal_head.py` を 2 つの設定 × seed 0・1・2、そのあと `sparse_dd.py configs/dd/E0036_gated-eval.yaml` (tmux の `E0036-gated`、CPU) |
+| コマンド | `universal_head.py` を 2 つの設定 × seed 0・1・2 (`device=cuda`、tmux の `E0036-37-gpu`、E0023-large のあと)、そのあと `sparse_dd.py configs/dd/E0036_gated-eval.yaml` (tmux の `E0036-eval`、CPU) |
 | 出力 | `outputs/E0036/gated-s<seed>/heads/`、`outputs/E0036/gated-after-s<seed>/heads/`、`outputs/E0036/eval/rows.csv` |
 
 ## 目的・仮説
@@ -50,7 +50,9 @@ fc8 のヘッドは 1 記号あたり約 240 MAC (1 画素あたり約 330)、fc
   - b > −3.5・−2.5 の門でも数える。
   - seed 3 本の平均と標準偏差で比べる (E0032 の規則)。
 - スモーク (学習 2 状態、5 step): 門を通る記号は 2 状態で 173,324 個 (gated)、43,300 個 (gated-after)。
-- 費用: CPU (5 スレッド)。1 回 (fc8 + fc32) 約 35〜45 分 × 6 回、評価 約 40 分。
+- 費用: 学習は GPU で、ヘッド 1 本 1 分前後 (E0026 の GPU での実測)。評価は CPU で約 1 時間。
+  - はじめ CPU で学習を始めたが、他のジョブと重なって fc8 1 本に 25 分かかったので止め (02:05)、GPU に回した。
+  - E0026 の dense のヘッドは、seed 0 が GPU、seed 1・2 が CPU で学習したもの。seed の違いと同じく扱う。
 
 ## 結果
 
