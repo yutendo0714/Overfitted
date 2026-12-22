@@ -1,0 +1,38 @@
+# E0036: the shared s8-tmpl heads (mixr-fc8 / mixr-fc32, no feedback) under the sparse DD's
+# gates: E0026's ungated heads (seeds 0 / 1 / 2) against the heads trained on the kept symbols
+# only (gated: 131072 kept symbols per state; gated-after: the kept ones of the ungated draw).
+# (docs/experiments/E0036_gated-head.md, scripts/dd/sparse_dd.py)
+exp_id: E0036
+name: eval
+device: cpu
+seed: 0
+heads:
+  - {name: dense-s0_fc8, path: outputs/E0026/feedback/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: dense-s0_fc32, path: outputs/E0026/feedback/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: dense-s1_fc8, path: outputs/E0026/feedback-s1/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: dense-s1_fc32, path: outputs/E0026/feedback-s1/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: dense-s2_fc8, path: outputs/E0026/feedback-s2/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: dense-s2_fc32, path: outputs/E0026/feedback-s2/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: gated-s0_fc8, path: outputs/E0036/gated-s0/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: gated-s0_fc32, path: outputs/E0036/gated-s0/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: gated-s1_fc8, path: outputs/E0036/gated-s1/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: gated-s1_fc32, path: outputs/E0036/gated-s1/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: gated-s2_fc8, path: outputs/E0036/gated-s2/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: gated-s2_fc32, path: outputs/E0036/gated-s2/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: after-s0_fc8, path: outputs/E0036/gated-after-s0/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: after-s0_fc32, path: outputs/E0036/gated-after-s0/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: after-s1_fc8, path: outputs/E0036/gated-after-s1/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: after-s1_fc32, path: outputs/E0036/gated-after-s1/heads/s8-tmpl_mixr-fc32.pt}
+  - {name: after-s2_fc8, path: outputs/E0036/gated-after-s2/heads/s8-tmpl_mixr-fc8.pt}
+  - {name: after-s2_fc32, path: outputs/E0036/gated-after-s2/heads/s8-tmpl_mixr-fc32.pt}
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+fractions: [0.3]
+b_thresholds: [-3.5, -3.0, -2.5]

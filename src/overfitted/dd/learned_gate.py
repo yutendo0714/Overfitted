@@ -569,13 +569,20 @@ def select(s: Symbols, idx: Tensor) -> Symbols:
     )
 
 
+def subsample_index(n_all: int, n: int, seed: int = 0) -> Tensor:
+    """The indices subsample() draws: n of range(n_all) without replacement, sorted (all of them
+    if n >= n_all)."""
+    if n >= n_all:
+        return torch.arange(n_all)
+    gen = torch.Generator(device="cpu").manual_seed(seed)
+    return torch.randperm(n_all, generator=gen)[:n].sort().values
+
+
 def subsample(s: Symbols, n: int, seed: int = 0) -> Symbols:
     """n symbols drawn without replacement (all of them if n >= s.n), in their original order."""
     if n >= s.n:
         return s
-    gen = torch.Generator(device="cpu").manual_seed(seed)
-    idx = torch.randperm(s.n, generator=gen)[:n].sort().values.to(s.t.device)
-    return select(s, idx)
+    return select(s, subsample_index(s.n, n, seed).to(s.t.device))
 
 
 def to_device(s: Symbols, device) -> Symbols:

@@ -118,6 +118,9 @@ def test_concat_and_subsample(grids):
     assert sub.n == 50 and sub.centres.shape == (both.centres.shape[0], 50)
     assert torch.equal(sub.t, lg.subsample(both, 50, seed=3).t)
     assert lg.subsample(both, both.n + 1) is both
+    idx = lg.subsample_index(both.n, 50, seed=3)  # the same draw (universal_head's train_gate)
+    assert torch.equal(lg.select(both, idx).t, sub.t) and torch.equal(idx, idx.sort().values)
+    assert torch.equal(lg.subsample_index(7, 9), torch.arange(7))
     # padding: a set with fewer candidates (search, k = 2) pooled with the window's gets zeros
     rule = {"name": "s2", "kind": "search", "key": "tmpl", "radius": 2, "k": 2}
     few = lg.collect(grids[:1], rule, value="raw", T=1.0)

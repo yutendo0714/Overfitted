@@ -1,0 +1,7 @@
+# E0036 control: the same gate, applied after drawing E0026's ungated 131072 symbols per state
+# (the kept symbols an ungated head of the same seed sees). Against the ungated head: what
+# training only on the kept symbols does (specialisation); against "gated": what more kept
+# symbols do. (docs/experiments/E0036_gated-head.md)
+_base_: E0036_gated-head.yaml
+name: gated-after
+train_gate: {log2b: -3.0, skip_flat: true, after: true}

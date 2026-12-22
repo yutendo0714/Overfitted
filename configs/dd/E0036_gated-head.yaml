@@ -1,0 +1,25 @@
+# E0036: shared heads for the sparse DD, trained only on the symbols the gate keeps (log2 b > -3
+# and the template not all zero; dd_patch gate_log2b / skip_flat, E0034 / E0035). s8-tmpl
+# without feedback (decodable when sparse), mixr-fc8 / mixr-fc32, E0026's 18 Kodak training
+# states and settings, 131072 kept symbols per state; run with seed=0 / 1 / 2. Evaluated under
+# the gate with scripts/dd/sparse_dd.py (configs/dd/E0036_gated-eval.yaml) against E0026's
+# ungated heads of the same three seeds. The test states here are only a quick dense check.
+# (docs/experiments/E0036_gated-head.md, scripts/dd/universal_head.py)
+_base_: E0026_causal-feedback.yaml
+exp_id: E0036
+name: gated
+device: cpu
+adapt: []
+test_states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+train_gate: {log2b: -3.0, skip_flat: true}
+refs:
+  - {name: s8-tmpl, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8}}
+heads:
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s8-tmpl]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, refs: [s8-tmpl]}

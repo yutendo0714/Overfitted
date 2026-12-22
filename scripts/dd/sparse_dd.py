@@ -5,10 +5,11 @@ gain remains, for which fraction of the symbols (that is, of the DD's decoder co
 
     python scripts/dd/sparse_dd.py configs/dd/E0034_sparse-dd.yaml [key=value ...]
 
-cfg: exp_id, name, heads (paths of universal_head.py checkpoints), states (patterns of test
-states), device, fractions (kept fractions for the ranked rules), seed, and optionally
-b_thresholds: fixed thresholds tau on log2(b) (rule "b>tau": what a decoder would use; the kept
-fraction then differs between images; "tmpl&b>tau": also skip the all-zero templates).
+cfg: exp_id, name, heads (paths of universal_head.py checkpoints, or {name, path}), states
+(patterns of test states), device, fractions (kept fractions for the ranked rules), seed, and
+optionally b_thresholds: fixed thresholds tau on log2(b) (rule "b>tau": what a decoder would
+use; the kept fraction then differs between images; "tmpl&b>tau": also skip the all-zero
+templates).
 
 Per state and head, the bits saved by the head over the ARM are computed per symbol (main grids,
 the head's own candidates, value, T and feedback, as in universal_head.py). The symbols are then
@@ -84,7 +85,12 @@ def main() -> None:
     run = start_run(c["exp_id"], c["name"], c, job_type="analysis", tags=["dd", "sparse"])
     gen = torch.Generator().manual_seed(int(c.get("seed", 0)))
     rows = []
-    heads = {Path(p).stem: load_head(p, device) for p in c["heads"]}
+    heads = {}  # a path (named by its stem) or {name, path} (E0036: several seeds of a head)
+    for h in c["heads"]:
+        name, path = (Path(h).stem, h) if isinstance(h, str) else (h["name"], h["path"])
+        if name in heads:
+            raise ValueError(f"two heads named {name!r}: give them names ({{name, path}})")
+        heads[name] = load_head(path, device)
     for wd in states:
         t0 = time.time()
         parts = wd.rstrip("/").split("/")
@@ -92,10 +98,9 @@ def main() -> None:
         grids = [gi for gi in prepare(st, device, arm="float") if not gi.grid.is_hyper]
         # template all zero, in the symbol order of learned_gate.collect (grid by grid, raster)
         tz = torch.cat([(_template(gi) == 0).all(0).flatten() for gi in grids])
+        collected = {}  # the heads of the same references and settings share their symbols
         for hname, (spec, ref, hc, model) in heads.items():
-            s = lg.collect(
-                grids,
-                dict(ref["rule"]),
+            how = dict(
                 value=hc["value"],
                 T=float(hc["T"]),
                 level_by=hc["level_by"],
@@ -103,6 +108,10 @@ def main() -> None:
                 feedback_radius=int(ref.get("feedback_radius", 8)),
                 cand_extra=bool(ref.get("cand_extra", False)),
             )
+            key = repr((sorted(dict(ref["rule"]).items()), sorted(how.items())))
+            if key not in collected:
+                collected[key] = lg.collect(grids, dict(ref["rule"]), **how)
+            s = collected[key]
             sh, _ = lg.head_symbols(s, spec, names_of(ref))
             with torch.no_grad():
                 mix = torch.cat(
@@ -158,6 +167,7 @@ def main() -> None:
                 }
             )
             del s, sh, mix, arm, saved, orders
+        del collected
         print(
             f"{parts[-2]}: {len(heads)} heads, template all zero {float(tz.double().mean()):.3f}"
             f" {time.time() - t0:.0f}s",
