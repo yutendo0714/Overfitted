@@ -1,0 +1,31 @@
+# E0044 (addendum): a shared ARM trained at lambda 2e-2. E0044's shared ARM was trained on lambda
+# 1e-3 latents; at 2e-2 it is broader than the images' own ARMs (zero-context scale 0.08 vs
+# 0.03-0.05), and in the encoding loop (E0045) it lost or tied at 2e-2. E0001 has lambda 2e-2
+# states for only two of the 18 training images, so this pool is the six images with them that are
+# not E0045's test images (kodim02, 03, 04, 08, 13, 19), tested on kodim01 and kodim23 at 2e-2.
+# (docs/experiments/E0044_shared-arm.md, scripts/arm/shared_arm.py)
+exp_id: E0044
+name: fixed-latent-l02
+device: cuda
+threads: 8
+seed: 0
+train_per_state: 524288
+train_steps: 10000
+train_lr: 0.01
+batch: 262144
+finetune_steps: 2000
+finetune_lr: 0.003
+scratch_steps: 6000
+controls_lmbda: []
+models:
+  - {name: hop, hidden: 20, layers: 2, grid_onehot: false, controls: false}
+train_states:
+  - outputs/E0001/kodak/kodim02/lmbda-0.02
+  - outputs/E0001/kodak/kodim03/lmbda-0.02
+  - outputs/E0001/kodak/kodim04/lmbda-0.02
+  - outputs/E0001/kodak/kodim08/lmbda-0.02
+  - outputs/E0001/kodak/kodim13/lmbda-0.02
+  - outputs/E0001/kodak/kodim19/lmbda-0.02
+test_states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.02
+  - outputs/E0001/kodak/kodim23/lmbda-0.02
