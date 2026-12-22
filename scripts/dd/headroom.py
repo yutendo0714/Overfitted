@@ -10,7 +10,8 @@ outputs/<exp_id>/<name>/rows.csv.gz. Summaries are made by scripts/dd/summarize_
 
 Each state is written to outputs/<exp_id>/<name>/parts/<stem>_<lmbda-tag>.csv.gz as soon as it is
 done; a restarted sweep skips the states that already have a part. A state that runs out of GPU
-memory (the GPU is shared with training jobs) is retried after a pause.
+memory (the GPU is shared with training jobs) is retried after a pause. The config key max_gb caps
+the GPU memory of the process.
 """
 
 import argparse
@@ -48,6 +49,9 @@ def main() -> None:
 
     run = start_run(cfg.exp_id, cfg.name, sweep, job_type="analysis", tags=["dd", "headroom"])
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device == "cuda" and cfg.get("max_gb"):  # share the GPU with training jobs
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, float(cfg.max_gb) * 2**30 / total))
     parts_dir = run.out_dir / "parts"
     parts_dir.mkdir(exist_ok=True)
     parts = []
