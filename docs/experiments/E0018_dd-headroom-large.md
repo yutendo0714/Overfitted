@@ -8,9 +8,9 @@
 | 状態 | running |
 | wandb | [group E0018](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0018) |
 | コード | commit `c9e7ad6` (branch `phase/P01-dd-headroom`) |
-| 設定 | [`configs/dd/E0018_sweep-large.yaml`](../../configs/dd/E0018_sweep-large.yaml) |
-| コマンド | `scripts/tmux/run.sh E0018-sweep python scripts/dd/headroom.py configs/dd/E0018_sweep-large.yaml` (E0013 の符号化が終わった分から。再実行すると終わった状態は飛ばす) |
-| 出力 | `outputs/E0018/sweep-large/rows.csv.gz` |
+| 設定 | [`configs/dd/E0018_sweep-large.yaml`](../../configs/dd/E0018_sweep-large.yaml) (大きい画像、k=8)、[`configs/dd/E0018_sweep-k32-kodak.yaml`](../../configs/dd/E0018_sweep-k32-kodak.yaml) (Kodak のみ、k=32) |
+| コマンド | `python scripts/dd/headroom.py configs/dd/E0018_sweep-k32-kodak.yaml; python scripts/dd/headroom.py configs/dd/E0018_sweep-large.yaml` (tmux の `E0018-sweep`。大きい画像は E0013 の符号化が終わった分から。再実行すると終わった状態は飛ばす) |
+| 出力 | `outputs/E0018/{sweep-large,k32-kodak}/rows.csv.gz` |
 
 ## 目的・仮説
 
@@ -21,7 +21,7 @@ E0013 の大きい画像 (2.3〜2.8 Mpx) では、繰り返しが r=32 より遠
 本実験では、E0013 の符号化済みの状態で、学習なしに次を測る。fine-tune (E0013) の結果を読むための材料にする。
 
 - H-R1: 大きい画像では、探索半径を広げる (32 → 64 → 128) と DD の余地が増える。Kodak (kodim08) ではほとんど増えない。
-- H-R2: 候補を増やす (k 8 → 32) と余地が増える。
+- H-R2: 候補を増やす (k 8 → 32) と余地が増える (Kodak 2 枚で確かめる)。
 - 対立仮説: r と k を広げても増えない。遠くの候補は key が一致しても値が当たらない (r を広げるとランダム参照に近づく)。
 - 対照:
   - rand8 (r=32 と r=128)。
@@ -32,7 +32,10 @@ E0013 の大きい画像 (2.3〜2.8 Mpx) では、繰り返しが r=32 より遠
 ## 方法・設定
 
 - 入力: E0013 の符号化済み状態 (λ=1e-3、10k itr、hop) と、参照として E0001 の kodim08・kodim01 (λ=1e-3)。
-- 規則: win2、rand8-r32、rand8-r128、s32-k8、s64-k8、s128-k8、s32-k32、s128-k32 (key は coarse+tmpl)。
+- 規則 (key は coarse+tmpl):
+  - 大きい画像と Kodak 2 枚: win2、rand8-r32、rand8-r128、s32-k8、s64-k8、s128-k8。
+  - Kodak 2 枚だけ: s32-k8、s32-k32、s128-k8、s128-k32、rand32-r32。
+    k=32 は 2.8 Mpx の画像で約 5 GB が要り、共有の GPU では最初の試行がメモリ不足で止まった (16:14、run は削除)。
 - 値は raw・cres。重みは exp(−d/T) (T = 1, 4)、成分の幅は γ b (γ = 0.25, 0.5)。α ∈ {0.01, 0.03, 0.1, 0.2, 0.3}。
 - ARM は float の推定。レートは Cool-chic の推定式。
 - 集計は E0003 と同じ (`scripts/dd/summarize_headroom.py`)。格子ごとに最良の (規則, 値, 重み, 幅, α) を選んだ値と、全格子で 1 つにそろえた値を出す。

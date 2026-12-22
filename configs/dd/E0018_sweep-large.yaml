@@ -1,7 +1,8 @@
 # E0018: training-free DD headroom on fixed latents of the large natural images of E0013
 # (DIV2K valid, CLIC2020 pro valid; extreme detail self-similarity d8 high and low) and two Kodak
 # references (kodim08, kodim01 at lambda 1e-3). Does a wider search (r 32 -> 64 -> 128 latent
-# pixels) or more candidates (k 8 -> 32) help on large images, where repeats may lie farther apart?
+# pixels) help on large images, where repeats may lie farther apart? (k = 32 needs ~5 GB on a
+# 2.8 Mpx image: tested on Kodak only, E0018_sweep-k32-kodak.yaml.)
 # (docs/experiments/E0018_dd-headroom-large.md, src/overfitted/dd/headroom.py)
 exp_id: E0018
 name: sweep-large
@@ -21,8 +22,6 @@ rules:
   - {name: s32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}
   - {name: s64-k8, kind: search, key: coarse+tmpl, radius: 64, k: 8}
   - {name: s128-k8, kind: search, key: coarse+tmpl, radius: 128, k: 8}
-  - {name: s32-k32, kind: search, key: coarse+tmpl, radius: 32, k: 32}
-  - {name: s128-k32, kind: search, key: coarse+tmpl, radius: 128, k: 32}
 values: [raw, cres]
 weights:
   - {name: exp, T: [1.0, 4.0]}

@@ -1,0 +1,29 @@
+# E0018 (k = 32 part, Kodak only): training-free DD headroom on fixed latents, more candidates.
+# Main part: E0018_sweep-large.yaml, on the large natural images of E0013
+# (DIV2K valid, CLIC2020 pro valid; extreme detail self-similarity d8 high and low) and two Kodak
+# references (kodim08, kodim01 at lambda 1e-3). Does a wider search (r 32 -> 64 -> 128 latent
+# pixels) help on large images, where repeats may lie farther apart? (k = 32 needs ~5 GB on a
+# 2.8 Mpx image: tested on Kodak only, E0018_sweep-k32-kodak.yaml.)
+# (docs/experiments/E0018_dd-headroom-large.md, src/overfitted/dd/headroom.py)
+exp_id: E0018
+name: k32-kodak
+states:                       # cc_encode.py workdirs (glob, relative to the project root)
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+arm: float
+seed: 0
+max_gb: 4.0                   # GPU memory cap (shared with training jobs)
+alphas: [0.01, 0.03, 0.1, 0.2, 0.3]
+rules:
+  - {name: s32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}
+  - {name: s32-k32, kind: search, key: coarse+tmpl, radius: 32, k: 32}
+  - {name: s128-k8, kind: search, key: coarse+tmpl, radius: 128, k: 8}
+  - {name: s128-k32, kind: search, key: coarse+tmpl, radius: 128, k: 32}
+  - {name: rand32-r32, kind: random, radius: 32, k: 32}
+values: [raw, cres]
+weights:
+  - {name: exp, T: [1.0, 4.0]}
+widths:
+  - {name: rel, gamma: [0.25, 0.5]}
+controls:
+  arm_tail: [0.5, 2.0]        # mixture with L(mu, g b): the fixed-latent analogue of self-learn
