@@ -26,6 +26,13 @@ variants:
     dd: {alpha: 0.05, gamma: 0.25, rule: search, key: tmpl, radius: 8, k: 8, refresh: 200,
          value: cres, weight: exp, T: 4.0, grids: main,
          head: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}
+  # addendum (E0036 / E0037): heads trained on the kept symbols only, under the same gate
+  - {name: gated8, dd: {<<: *s8, gate_log2b: -3.0, skip_flat: true,
+                        head: outputs/E0036/gated-s0/heads/s8-tmpl_mixr-fc8.pt}}
+  - {name: fbg8, dd: {<<: *s8, gate_log2b: -3.0, skip_flat: true,
+                      head: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}}
+  - {name: fbg32, dd: {<<: *s8, gate_log2b: -3.0, skip_flat: true,
+                       head: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}}
 n_workers: 2
 threads_per_job: 4
 wandb_mode: null

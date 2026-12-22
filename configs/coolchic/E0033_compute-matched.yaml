@@ -22,3 +22,10 @@ variants:
     dd: {alpha: 0.05, gamma: 0.25, rule: search, key: tmpl, radius: 8, k: 8, refresh: 200,
          value: cres, weight: exp, T: 4.0, grids: main,
          head: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}
+  # the sparse DD (E0034-E0037): search and head only where log2 b > -3 and the template is not
+  # all zero (Kodak: 38% of the symbols, about +440 MAC/px), a head trained there with the
+  # feedback counted on the searched positions (E0037 seed 0)
+  - name: hop-dd-sparse
+    dd: {alpha: 0.05, gamma: 0.25, rule: search, key: tmpl, radius: 8, k: 8, refresh: 200,
+         value: cres, weight: exp, T: 4.0, grids: main, gate_log2b: -3.0, skip_flat: true,
+         head: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}

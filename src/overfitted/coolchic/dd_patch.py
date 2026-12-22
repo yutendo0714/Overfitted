@@ -290,6 +290,8 @@ class DDParams(nn.Module):
             out = {"head": self.head_path, "head_kind": self.head_kind}
             if self.head_feedback:
                 out["head_feedback"] = self.head_feedback
+            if self.head_fb_gate:
+                out["head_fb_gate"] = self.head_fb_gate
             if self.head_cand_extra:
                 out["head_cand_extra"] = self.head_cand_extra
             out["head_bias"] = (s * self.head_bias).tolist()
