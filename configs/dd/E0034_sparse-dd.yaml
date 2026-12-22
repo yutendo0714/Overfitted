@@ -1,0 +1,21 @@
+# E0034: a sparse DD (fixed latents). The search and the shared head only on the symbols that a
+# cheap decoder-side rule keeps (largest ARM width b; positions whose template is not all zero),
+# against random and oracle selections. E0026's shared mixr-fc8 heads, with and without feedback.
+# (docs/experiments/E0034_sparse-dd.md, scripts/dd/sparse_dd.py)
+exp_id: E0034
+name: fc8
+device: cpu
+seed: 0
+heads:
+  - outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt
+  - outputs/E0026/feedback/heads/s8-tmpl_mixr-fc8.pt
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+fractions: [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0]
