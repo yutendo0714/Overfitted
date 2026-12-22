@@ -1,3 +1,4 @@
+# CANCELED (2026-12-22): screen content is outside the research target (natural images).
 # E0007 step 1: Cool-chic 5.0.1 baseline encodes of screen-content images (MLSCID test).
 # Images chosen by exact self-similarity (share of non-flat 8x8 blocks with an identical block
 # at an earlier raster position; Kodak: 0 for all 24 images):

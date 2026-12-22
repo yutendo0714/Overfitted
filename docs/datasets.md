@@ -14,7 +14,7 @@
 | `clic2020-pro-test` | `/dpl/clic/professional/test` | 250 | 1024×1280 – 2048×2048 | 2.72 MP | 補助 |
 | `clic2020-mobile-valid` | `/dpl/clic/mobile/valid` | 61 | 996×756 – 1520×2048 | 2.63 MP | 補助 |
 | `div2k-valid` | `/dpl/div2k` の 0801–0900 | 100 | 幅 2040 | 2.84 MP | 補助・開発用 |
-| `mlscid` | `/dpl/mlscid/test` | 100 | 512×512 | 0.26 MP | スクリーンコンテンツ (各画像に自然画像のパッチを貼ったもの)。DD (IBC 的な自己相似性) の検証用 (E0007) |
+| `mlscid` | `/dpl/mlscid/test` | 100 | 512×512 | 0.26 MP | スクリーンコンテンツ (各画像に自然画像のパッチを貼ったもの)。研究対象 (自然画像) の外なので使わない (E0007 は中止) |
 
 ### MLSCID の出典と自己相似度
 

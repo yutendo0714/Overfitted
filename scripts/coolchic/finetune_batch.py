@@ -4,8 +4,8 @@
     python scripts/coolchic/finetune_batch.py configs/coolchic/E0006_dd-finetune.yaml [k=v ...]
 
 Config: exp_id, image_set, images, lmbdas, source (state workdir template with {set}, {stem},
-{lmbda_tag}, relative to outputs/), variants (name, dd, n_soft, n_hard, lr, modules, seeds,
-no_compile), n_workers, threads_per_job, wandb_mode.
+{lmbda_tag}, relative to outputs/), variants (name, dd, n_soft, n_hard, lr, lr_hard, modules,
+seeds, no_compile), n_workers, threads_per_job, wandb_mode.
 Each job runs scripts/coolchic/finetune.py in
 outputs/<exp_id>/<set>/<stem>/<variant>/seed<k>/<lmbda_tag>/; when it finishes, its training curve
 and numbers go to a wandb run (group = exp_id, job_type = finetune) and a row to
@@ -59,7 +59,8 @@ def build_jobs(cfg) -> list[FinetuneJob]:
                             dd=dd,
                             n_soft=int(v.get("n_soft", cfg.get("n_soft", 2000))),
                             n_hard=int(v.get("n_hard", cfg.get("n_hard", 500))),
-                            lr=float(v.get("lr", cfg.get("lr", 1e-3))),
+                            lr=float(v.get("lr", cfg.get("lr", 2e-3))),
+                            lr_hard=float(v.get("lr_hard", cfg.get("lr_hard", 1e-4))),
                             modules=str(v.get("modules", cfg.get("modules", "all"))),
                             seed=int(seed),
                             no_compile=bool(v.get("no_compile", False)),

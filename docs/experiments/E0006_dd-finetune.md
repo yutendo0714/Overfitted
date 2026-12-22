@@ -31,12 +31,10 @@
 ## 方法・設定
 
 - 開始状態: E0001 (Kodak dev 6 枚 × λ {0.004, 0.001}、10k itr、hop) の `0000-frame_encoder.pt`。NN 量子化前の full-precision パラメータに戻してから始める。
-- fine-tune (`scripts/coolchic/finetune.py`, commit `228ba2a`):
-  - softround を 3000 itr (lr 2e-3 の cosine、温度 0.16→0.08、ノイズ 0.17→0.15)。Cool-chic の本学習の終盤約 30% をやり直す強さにした。
-  - hardround を 500 itr (lr 1e-4)。
+- fine-tune (`scripts/coolchic/finetune.py`): hardround (STE) のみを 2000 itr (lr 3e-4 の cosine)。
   - 全モジュールを学習する (J3 相当)。
   - その後、Cool-chic と同じ quantize_model と rdoq_model をかける。RDOQ も DD 込みのレートで行う。
-  - softround 相では開始時点の状態を「最良」の候補にしない (後述の注記)。
+  - 手順は下の「手順の決め方」の走査で決めた。
 - 条件:
 
 | 名前 | レートモデル | 備考 |
@@ -45,13 +43,35 @@
 | w2-learn | ARM + 局所窓 DD (r=2、12 近傍、raw、exp T=1) | α0=0.05、γ0=0.5。格子ごとに α・gate (log2 b への傾き)・γ を学習 |
 | s32-learn | ARM + 非局所検索 DD (r=32、coarse+tmpl key、top-8、200 step ごとに再検索) | 同上。torch.compile なし |
 
-  - DD パラメータは param_scale=5 (実効 lr 1e-2 相当、本学習の初期 lr と同じ) にしている。
+  - DD パラメータは param_scale=20 (実効 lr 6e-3 相当) にしている。
 - 評価:
   - 開始時 (量子化済み J0) の ARM レートでの J = MSE + λR を基準にする。
   - 終了時 (量子化済み) の J を比べる。DD 条件は DD の理想レート、j0p は ARM レート。
   - DD 条件については、同じ潜在を ARM だけで符号化した場合のレート (dJ_arm) も記録する。
   - 指標は画像 × λ ごとの対の差 (dJ の差) と、その中央値・平均。
 - DD パラメータ自身の符号量 (格子あたり浮動小数 3 個) は数えていない。
+
+### 手順の決め方 (kodim01 λ=1e-3、j0p、単発)
+
+| 手順 | 終了時の dJ (量子化後、J0 比) | 備考 |
+|---|---|---|
+| softround 1500 (lr 1e-3、T 0.12→0.08) + hardround 500 | (softround 相が捨てられた。下の注記) | 最初の試行 |
+| softround 3000 (lr 2e-3、T 0.16→0.08) + hardround 500 | 途中で中止 | hardround 評価の loss が 1.35 → 1.42 に跳ね、戻らない |
+| softround 1500 (lr 3e-4、T 0.08 固定) + hardround 300 | +0.409% | |
+| softround 1500 (lr 1e-3、T 0.08 固定) + hardround 300 | −0.066% | RD 曲線上を高画質側へ移動 (32.41 dB / 0.810 bpp) |
+| hardround 2000 (lr 1e-4) | −0.143% | |
+| hardround 2000 (lr 3e-4) | **−0.186%** | 採用 |
+
+わかったこと:
+- 収束済みのモデルに softround で熱を加えると、hardround で評価した loss がいったん大きく悪化する。
+  - 温度を本学習の終点 (0.08) より高くすると、悪化が止まらない。
+  - 新しく作る optimizer は統計を持たないので、最初の一歩が大きく、潜在の丸めの反転を起こしやすい。
+- softround と hardround では DD の学習が逆向きに進んだ。
+  - 最初の試行の softround 相では、y0 の α が 0.05 → 0.62 に上がった。
+  - 続く hardround 相では 0.05 → 0.037 に下がった。
+  - softround のノイズ入り連続値の上で測った「DD の得」は、復号器が見る整数の記号の上では成り立っていない疑いがある (学習時と評価時のずれ)。
+  - from-scratch の DD 学習 (2k itr の smoke) が悪化した理由の候補でもある。
+- そこで E0006 は、学習の目的と評価が一致する hardround のみの fine-tune で比べる。
 
 ### 注記: 最初の試行 (commit `332ad92`) は無効
 

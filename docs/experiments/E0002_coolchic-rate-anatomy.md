@@ -5,7 +5,7 @@
 | ID | E0002 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0002](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0002) |
 | コード | commit `-` (branch `-`) |
 | 設定 | [`configs/coolchic/E0002_rate-anatomy.yaml`](../../configs/coolchic/E0002_rate-anatomy.yaml) |

@@ -24,7 +24,8 @@ class FinetuneJob:
     dd: dict | None = None  # Dynamic Dictionary rate (src/overfitted/coolchic/dd_patch.py)
     n_soft: int = 2000
     n_hard: int = 500
-    lr: float = 1e-3
+    lr: float = 2e-3
+    lr_hard: float = 1e-4
     modules: str = "all"
     seed: int = 0
     no_compile: bool = False
@@ -61,6 +62,8 @@ class FinetuneJob:
             str(self.n_hard),
             "--lr",
             str(self.lr),
+            "--lr_hard",
+            str(self.lr_hard),
             "--modules",
             self.modules,
             "--seed",

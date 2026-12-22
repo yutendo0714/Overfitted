@@ -5,12 +5,26 @@
 | ID | E0007 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | 中止 |
 | wandb | [group E0007](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0007) |
 | コード | commit `55e0fa7` (branch `phase/P01-dd-headroom`) |
 | 設定 | `configs/coolchic/E0007_mlscid-baseline.yaml` (符号化)、`configs/coolchic/E0007_mlscid-finetune.yaml` (fine-tune 対比較)、固定潜在の解析は E0003 の設定を流用 |
 | コマンド | `scripts/tmux/run.sh -` |
 | 出力 | `outputs/E0007/` |
+
+## 中止の理由 (2026-12-22)
+
+研究の対象は、Cool-chic や一般的な learned image compression が評価に使う自然画像 (Kodak, CLIC) である。
+画面コンテンツは研究の対象から外れるので、この実験は行わない (ユーザーとの合意)。
+ベースライン符号化は 1 件も完了する前に止め、出力は削除した。
+
+もともとの狙いは、冗長性がはっきりある画像を陽性対照にすることだった。DD が「冗長性を使えない」のか、「自然画像に使える冗長性が少ない」のかを切り分けるためである。
+この切り分けは自然画像の中でも行える。
+- 画像を (近似) 自己相似度で層別し、DD の利得との関係を見る。
+- 画像が大きく、離れた位置の反復 (窓、建物の壁面、テクスチャ) を含みやすい CLIC2020 を使う。
+今後はこちらで行う。
+
+以下は計画時の記述 (参考)。
 
 ## 目的・仮説
 

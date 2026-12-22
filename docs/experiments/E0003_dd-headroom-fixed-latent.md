@@ -5,7 +5,7 @@
 | ID | E0003 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0003](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0003) |
 | コード | commit `-` (branch `-`) |
 | 設定 | [`configs/dd/E0003_sweep-v1.yaml`](../../configs/dd/E0003_sweep-v1.yaml) |
