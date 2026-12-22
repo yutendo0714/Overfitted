@@ -56,7 +56,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0032](../experiments/E0032_candidate-inputs.md) | 候補ごとの入力 (候補自身の幅、空間距離) | 空間距離が大きい画像で −0.10 pt (3 seed)。共有ヘッドの seed の揺れは Kodak 0.01〜0.02 pt |
 | [E0033](../experiments/E0033_compute-matched.md) | 計算量を合わせた対照 (VHOP、大きい ARM、HOP + DD を最初から符号化) | 待ち |
 | [E0034](../experiments/E0034_sparse-dd.md) | 疎な DD: 探索とヘッドを、ARM の幅 b が大きい記号などに限る (固定潜在) | 成り立つ。log2 b > −3 かつ平らでない位置で、Kodak は記号の 38% で利得の 92% (DD の費用 約 +1,150 → 約 +420 MAC/px) |
-| [E0035](../experiments/E0035_sparse-dd-finetune.md) | 疎な DD を fine-tune のループで確かめる (無作為に半分を選ぶ対照つき) | 走行中 |
+| [E0035](../experiments/E0035_sparse-dd-finetune.md) | 疎な DD を fine-tune のループで確かめる (無作為に半分を選ぶ対照つき) | ループでも全位置の利得の 90% が残る (記号の 38%)。無作為に半分は 45%。追加を実行中 |
 | [E0036](../experiments/E0036_gated-head.md) | 門を通る記号だけで共有ヘッドを学習する (固定潜在、seed 3 本) | 門の中の節約が 8〜15% 増える。fc32 はデータ量で伸び、記号の 38% で全位置の fc32 と同じ利得 |
 | [E0037](../experiments/E0037_sparse-feedback.md) | 疎な DD のフィードバック (探索した位置だけから数える) | 効く (fc8 で Kodak −0.061、大きい 4 枚 −0.110 pt)。fbg fc32 は記号の 38% で全位置の最良のヘッドの 97〜99% |
 
