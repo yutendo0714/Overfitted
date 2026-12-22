@@ -33,6 +33,7 @@ class EncodeJob:
     n_itr: int = 10000
     extra_args: list[str] = field(default_factory=list)
     dd: dict | None = None  # Dynamic Dictionary rate (scripts/coolchic/cc_encode_dd.py)
+    shared_arm: str | None = None  # frozen shared ARM, not sent (coolchic.shared_arm_patch)
 
     @property
     def bitstream(self) -> Path:
@@ -50,10 +51,12 @@ class EncodeJob:
         return (self.workdir / f"{FRAME_PREFIX}results_decoder.tsv").is_file()
 
     def command(self) -> list[str]:
-        if self.dd is None:
+        if self.dd is None and self.shared_arm is None:
             entry = ["cc_encode.py"]
         else:
-            entry = [str(DD_ENTRY), "--dd", json.dumps(self.dd, sort_keys=True)]
+            entry = [str(DD_ENTRY), "--dd", json.dumps(self.dd or {}, sort_keys=True)]
+            if self.shared_arm:
+                entry += ["--shared-arm", str(self.shared_arm)]
         return [
             sys.executable,
             *entry,
