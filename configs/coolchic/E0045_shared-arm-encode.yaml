@@ -1,0 +1,18 @@
+# E0045: Cool-chic (HOP, 10k itr, from scratch) with E0044's shared ARM (Cool-chic's ARM + IFCE
+# structure, trained on the latents of E0031's 82 training states at lambda 1e-3) frozen in the
+# residue Cool-chic and not counted in the network rate (src/overfitted/coolchic/
+# shared_arm_patch.py): the latents and the synthesis adapt to it. Compared on the encoder-side J
+# with E0001's HOP (and its ARM + IFCE bits). First pass: kodim01 and kodim23 at lambda 2e-2,
+# where those bits are 20-30% of the rate. (docs/experiments/E0045_shared-arm-encode.md)
+exp_id: E0045
+image_set: kodak
+images: [kodim01, kodim23]
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: hop-sharedarm, shared_arm: outputs/E0044/fixed-latent/hop.pt}
