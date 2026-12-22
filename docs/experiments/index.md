@@ -9,7 +9,7 @@
 | [E0000](E0000_smoke-test.md) | 2026-12-22 | P00 | 環境・ワークフローのスモークテスト | done | 基盤 (GPU 学習・データ・指標・wandb・tmux・ログ) が端から端まで動いた |
 | [E0001](E0001_coolchic-kodak-baseline.md) | 2026-12-22 | P01 | Cool-chic 5.0.1 ベースライン (Kodak 24枚 × 5λ, HOP, 10k itr) | running | - |
 | [E0002](E0002_coolchic-rate-anatomy.md) | 2026-12-22 | P01 | Cool-chic の符号量内訳と ARM の当てはまりの分析 (ボトムアップ) | running | ARM は μ・b に関して較正済み (スケール補正 ≤ 0.2%、裾・経験分布は悪化): 余地は非局所などの新しい文脈のみ |
-| [E0003](E0003_dd-headroom-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在・追加学習なしの Dynamic Dictionary 余地調査 (B0–B6, Gate A) | running | - |
+| [E0003](E0003_dd-headroom-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在・追加学習なしの Dynamic Dictionary 余地調査 (B0–B6, Gate A) | done | Gate A 不合格: 主潜在の最良 −0.07% (検索、α=0.03)。ランダム +0.02%、近傍の窓 ≈0。kodim08 が最大 (−0.2%) |
 | [E0004](E0004_dd-joint-pilot.md) | 2026-12-22 | P01 | DD を潜在のレートに入れた共同 RD 最適化の小試験 (窓辞書 3 種 vs 対照) | planned | - |
 | [E0005](E0005_learned-probe-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在の予測可能性の上限: 学習した補正器 (同一記号 / 別ブロック) | planned | - |
 | [E0006](E0006_dd-finetune.md) | 2026-12-22 | P01 | J2 vs J0+: 収束済み Cool-chic を DD レートあり/なしで fine-tune する対比較 | running | - |
