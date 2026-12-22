@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0008](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0008) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `428e352` (branch `phase/P01-dd-headroom`) |
 | 設定 | `configs/coolchic/E0008_dd-hard-softround.yaml` |
 | コマンド | `scripts/tmux/run.sh E0008-finetune python scripts/coolchic/finetune_batch.py configs/coolchic/E0008_dd-hard-softround.yaml` |
 | 出力 | `outputs/E0008/` |
