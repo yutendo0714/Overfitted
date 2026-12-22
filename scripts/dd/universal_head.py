@@ -232,9 +232,11 @@ def train(
 
 
 def adapt_modes(cfg: dict) -> list[dict]:
-    """cfg "adapt": [{name, params, lr, steps}] ([]: none); params: bias | biases | last | all |
-    code (learned_gate.adapt_params, "+" joins groups) or scratch;
-    default (E0022): the last layer's bias, adapt_lr, adapt_steps."""
+    """cfg "adapt": [{name, params, lr, steps[, heads][, holdout]}] ([]: none); params: bias |
+    biases | last | all | code (learned_gate.adapt_params, "+" joins groups) or scratch;
+    heads: only for these heads; holdout: fitted on a random half of the symbols and scored on
+    both halves (ho_* columns, against the shared head on the same half; no d_pct).
+    Default (E0022): the last layer's bias, adapt_lr, adapt_steps."""
     if "adapt" in cfg:  # [] or null: the shared heads only
         modes = cfg["adapt"] or []
     else:
@@ -281,6 +283,20 @@ def adapted(sh: lg.Symbols, spec: dict, shared, mode: dict, cfg: dict, device: s
     return model, sum(p.numel() for p in params)
 
 
+def halves(s: lg.Symbols, seed: int) -> tuple[lg.Symbols, lg.Symbols]:
+    """A random half of an image's symbols to fit on and the other half to score (E0029)."""
+    gen = torch.Generator(device="cpu").manual_seed(seed)
+    perm = torch.randperm(s.n, generator=gen).to(s.t.device)
+    h = s.n // 2
+    return lg.select(s, perm[:h].sort().values), lg.select(s, perm[h:].sort().values)
+
+
+def pct(s: lg.Symbols, model) -> float:
+    """Bits of the symbols under the head, relative to the ARM alone [%]."""
+    arm = float(bits(s.p_arm).sum())
+    return 100 * (lg.total_bits(s, model) - arm) / arm
+
+
 def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
     grids, meta = load(wd, cfg, device)
     arm_bits = meta["arm_bits"]
@@ -293,14 +309,30 @@ def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
         for name, (spec, shared, d_train) in trained[ref["name"]].items():
             sh, _ = lg.head_symbols(s, spec, all_names(ref))
             new = lg.for_new_image(shared)  # with image codes: the zero code (nothing sent)
-            scores = [("univ", lg.total_bits(sh, new), 0)]
+            scores = [("univ", lg.total_bits(sh, new), 0, {})]
             for mode in adapt_modes(cfg):
                 if "code" in mode["params"].split("+") and not spec.get("z_dim"):
                     continue  # (a head without image codes)
-                model, n_paid = adapted(sh, spec, shared, mode, cfg, device)
-                scores.append((mode["name"], lg.total_bits(sh, model), n_paid))
-                del model
-            for mode, mix, n_paid in scores:
+                if mode.get("heads") and name not in mode["heads"]:
+                    continue
+                if not mode.get("holdout"):
+                    model, n_paid = adapted(sh, spec, shared, mode, cfg, device)
+                    scores.append((mode["name"], lg.total_bits(sh, model), n_paid, {}))
+                    del model
+                    continue
+                # fitted on one half of the symbols, scored on the other: how much of the
+                # in-sample gain is structure of the image rather than its noise (E0029)
+                fit_on, score_on = halves(sh, int(cfg["seed"]))
+                model, n_paid = adapted(fit_on, spec, shared, mode, cfg, device)
+                ho = {
+                    "ho_pct": pct(score_on, model),
+                    "ho_univ_pct": pct(score_on, new),
+                    "ho_fit_pct": pct(fit_on, model),
+                    "ho_fit_univ_pct": pct(fit_on, new),
+                }
+                scores.append((mode["name"], float("nan"), n_paid, ho))
+                del model, fit_on, score_on
+            for mode, mix, n_paid, ho in scores:
                 cost = n_paid * float(cfg["bits_per_param"])
                 rows.append(
                     {
@@ -316,9 +348,16 @@ def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
                         "d_pct": 100 * (mix - arm_bits) / arm_bits,
                         "d_net_pct": 100 * (mix + cost - arm_bits) / arm_bits,
                         "d_train_pct": d_train,
+                        **ho,
                     }
                 )
-            shown = " ".join(f"{r['mode']}={r['d_net_pct']:+.3f}%" for r in rows[-len(scores) :])
+            shown = " ".join(
+                f"{r['mode']}=held-out {r['ho_pct'] - r['ho_univ_pct']:+.3f}"
+                f"/in {r['ho_fit_pct'] - r['ho_fit_univ_pct']:+.3f}"
+                if "ho_pct" in r
+                else f"{r['mode']}={r['d_net_pct']:+.3f}%"
+                for r in rows[-len(scores) :]
+            )
             print(f"  {meta['stem']:>18} {ref['name']:>6} {name:>12} {shown} (net)", flush=True)
             del sh
         print(f"  {ref['name']} {time.time() - t0:.0f}s", flush=True)
@@ -414,7 +453,9 @@ def main() -> None:
     import wandb
 
     run.wandb_run.log({"rows": wandb.Table(dataframe=df)})
-    piv = df.pivot_table(index=["stem"], columns=["refs", "head", "mode"], values="d_net_pct")
+    piv = df.dropna(subset=["d_net_pct"]).pivot_table(
+        index=["stem"], columns=["refs", "head", "mode"], values="d_net_pct"
+    )
     print(piv.round(3).to_string(), flush=True)
     run.finish(
         {"n_train": len(train_dirs), "n_test": n_test, "n_loo": len(loo_dirs), "rows": str(out)}

@@ -50,6 +50,12 @@ adapt:                          # "code" modes are skipped for the plain head
   - {name: univ+bias, params: bias, lr: 0.02, steps: 300}
   - {name: univ+code, params: code, lr: 0.05, steps: 300}
   - {name: univ+code+bias, params: code+bias, lr: 0.05, steps: 300}
+  # fitted on a random half of the symbols, scored on the other half (ho_* columns)
+  - {name: univ+code-ho, params: code, lr: 0.05, steps: 300, holdout: true}
+  - {name: univ+last-ho, params: last, lr: 0.02, steps: 500, holdout: true, heads: [mixr-fc32]}
+  - {name: univ+all-hi-ho, params: all, lr: 0.02, steps: 1000, holdout: true,
+     heads: [mixr-fc32]}
+  - {name: image-ho, params: scratch, lr: 0.02, steps: 1000, holdout: true, heads: [mixr-fc32]}
 refs:
   - {name: s8-tmpl-fb, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
      feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8}
