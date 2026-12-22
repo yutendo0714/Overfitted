@@ -20,19 +20,124 @@ scale = gamma * b of the coded symbol), grids ("all" or list of Cool-chic grid i
           torch.compile must be disabled for "search" (cc_encode_dd.py does it).
 Only the rate model changes: the bitstream written by cc_encode.py stays ARM-only, so its file
 size is the ARM rate of the DD-trained latents; the encoder TSV reports the DD (ideal) rate.
+
+Learnable mixture (hypothesis H-D): cfg["learn"] lists which of
+    alpha    per-grid mixture weight        alpha_i = sigmoid(logit(alpha0) + a_i [+ s_i log2 b])
+    gate     per-grid slope s_i of the mixture weight in log2 of the ARM scale b
+    gamma    per-grid component width       gamma_i = gamma0 exp(g_i)
+    weights  per-grid logits added to the candidate log-weights (per offset for the window
+             rule, per rank for the search rule)
+are trained with the rest of the encoder (cfg["param_scale"] multiplies the raw parameters, i.e.
+scales their effective step size). They live in a `dd` sub-module (DDParams) of every
+CoolChicEncoder, in the SOAP weight group whose weight decay pulls them back to the configured
+values, and get_param() includes them so that Cool-chic's best-model reloads keep them. A wrapper
+around CoolChicEncoder.forward points the rate function at the parameters of the encoder being
+run. Every test() during training prints "[dd] {json}" with the current values and
+cc_encode_dd.py writes the final ones to <workdir>/dd_params.json. Their own rate (a few floats
+per grid) is not counted. Without "learn" no sub-module is created and nothing else changes.
 """
 
+import json
 import math
 
 import torch
 import torch.nn.functional as F
-from torch import Tensor
+from torch import Tensor, nn
 
 from ..dd.causal import causal_offsets
 
 CONFIG: dict | None = None
 _SIZES: list[tuple[int, int]] | None = None
 _ORIGINAL = None
+_ACTIVE: "DDParams | None" = None  # parameters of the encoder whose forward is running
+LEARNABLE = ("alpha", "gate", "gamma", "weights")
+
+
+class DDParams(nn.Module):
+    """Per-grid DD mixture parameters of one CoolChicEncoder (zeros = the configured values).
+
+    Parameters that are not learned are buffers, so the optimiser never sees them.
+    """
+
+    def __init__(self, n_cand: list[int], cfg: dict):
+        super().__init__()
+        learn = set(cfg.get("learn", []))
+        if learn - set(LEARNABLE):
+            raise ValueError(f"unknown learnable DD parameters: {sorted(learn - set(LEARNABLE))}")
+        self.learn = sorted(learn)
+        # raw parameters are multiplied by this: a larger effective step size than the encoder's
+        # lr (useful when fine-tuning at a small lr) without a separate optimiser group
+        self.scale = float(cfg.get("param_scale", 1.0))
+        self.alpha0 = float(cfg["alpha"])
+        self.gamma0 = float(cfg["gamma"])
+        self.logit0 = math.log(self.alpha0 / (1.0 - self.alpha0))
+        n = len(n_cand)
+        self._add("alpha_logit", n, "alpha" in learn)
+        self._add("alpha_slope", n, "gate" in learn)
+        self._add("log_gamma", n, "gamma" in learn)
+        for i, k in enumerate(n_cand):
+            if k > 0:
+                self._add(f"w_logit_{i}", k, "weights" in learn)
+
+    def _add(self, name: str, n: int, learnable: bool) -> None:
+        t = torch.zeros(n)
+        if learnable:
+            self.register_parameter(name, nn.Parameter(t))
+        else:
+            self.register_buffer(name, t)
+
+    def alpha(self, i: int, scale: Tensor) -> Tensor:
+        z = self.logit0 + self.scale * self.alpha_logit[i]
+        if "gate" in self.learn:
+            z = z + self.scale * self.alpha_slope[i] * torch.log2(scale)
+        return torch.sigmoid(z)
+
+    def gamma(self, i: int) -> Tensor:
+        return self.gamma0 * torch.exp(self.scale * self.log_gamma[i])
+
+    def w_logit(self, i: int) -> Tensor | None:
+        w = getattr(self, f"w_logit_{i}", None)
+        return None if w is None else self.scale * w
+
+    @torch.no_grad()
+    def summary(self) -> dict:
+        s = self.scale
+        out = {
+            "alpha": torch.sigmoid(self.logit0 + s * self.alpha_logit).tolist(),
+            "gamma": (self.gamma0 * torch.exp(s * self.log_gamma)).tolist(),
+        }
+        if "gate" in self.learn:
+            out["slope"] = (s * self.alpha_slope).tolist()
+        if "weights" in self.learn:
+            out["w_logit"] = {
+                name.removeprefix("w_logit_"): (s * t).tolist()
+                for name, t in self.state_dict().items()
+                if name.startswith("w_logit_")
+            }
+        return out
+
+
+def _alpha(i: int, scale: Tensor):
+    return float(CONFIG["alpha"]) if _ACTIVE is None else _ACTIVE.alpha(i, scale)
+
+
+def _gamma(i: int):
+    return float(CONFIG["gamma"]) if _ACTIVE is None else _ACTIVE.gamma(i)
+
+
+def _weights(base_logw: Tensor | None, valid: Tensor, i: int) -> Tensor:
+    """Normalised candidate weights [K, H, W] from log-weights [K, 1, 1] / [K, H, W] or None
+    (uniform), restricted to the valid candidates, plus the learnt per-candidate logits."""
+    extra = None if _ACTIVE is None else _ACTIVE.w_logit(i)
+    if base_logw is None and extra is None:
+        wk = valid
+    else:
+        logw = torch.zeros_like(valid) if base_logw is None else base_logw.expand_as(valid)
+        if extra is not None:
+            logw = logw + extra.view(-1, 1, 1)
+        logw = torch.where(valid > 0, logw, torch.full_like(logw, -1e4))
+        wk = torch.exp(logw - logw.amax(0, keepdim=True)) * valid
+    return wk / wk.sum(0).clamp_min(1e-12)
 
 
 def _laplace_bin(t, mu, scale):
@@ -50,7 +155,7 @@ def _shifts(x: Tensor, offsets: list[tuple[int, int]], r: int) -> Tensor:
     return torch.stack([xp[r + dy : r + dy + h, r + dx : r + dx + w] for dy, dx in offsets])
 
 
-def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict) -> Tensor:
+def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict, i: int) -> Tensor:
     h, w = x.shape
     offsets = causal_offsets(w, int(cfg["radius"]))
     p_arm = _laplace_bin(x, mu, scale)
@@ -71,16 +176,22 @@ def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict) -> Tensor:
             centers = mu[None] + scale[None] * (vals - mus) / scs
         else:
             raise ValueError(value)
-    if cfg.get("weight", "uniform") == "exp":
-        d = torch.tensor([math.hypot(dy, dx) for dy, dx in offsets], device=x.device)
-        wk = torch.exp(-d / float(cfg["T"])).view(-1, 1, 1) * valid
+    has = valid.sum(0) > 0
+    if _ACTIVE is None:  # fixed mixture: exactly the original computation
+        if cfg.get("weight", "uniform") == "exp":
+            d = torch.tensor([math.hypot(dy, dx) for dy, dx in offsets], device=x.device)
+            wk = torch.exp(-d / float(cfg["T"])).view(-1, 1, 1) * valid
+        else:
+            wk = valid
+        wk = wk / wk.sum(0).clamp_min(1e-12)
     else:
-        wk = valid
-    total = wk.sum(0)
-    has = total > 0
-    wk = wk / total.clamp_min(1e-12)
-    p_dict = (wk * _laplace_bin(x[None], centers, float(cfg["gamma"]) * scale[None])).sum(0)
-    a = torch.where(has, torch.full_like(x, float(cfg["alpha"])), torch.zeros_like(x))
+        base = None
+        if cfg.get("weight", "uniform") == "exp":
+            d = torch.tensor([math.hypot(dy, dx) for dy, dx in offsets], device=x.device)
+            base = (-d / float(cfg["T"])).view(-1, 1, 1)
+        wk = _weights(base, valid, i)
+    p_dict = (wk * _laplace_bin(x[None], centers, _gamma(i) * scale[None])).sum(0)
+    a = torch.where(has, _alpha(i, scale) * torch.ones_like(x), torch.zeros_like(x))
     p = (1 - a) * p_arm + a * p_dict
     return -torch.log2(torch.clamp_min(p, 2**-16))
 
@@ -148,7 +259,7 @@ def _search_candidates(xi: Tensor, mi: Tensor, si: Tensor, i: int, grids_r: list
     return take(xi), take(mi), take(si), valid.float(), dist
 
 
-def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg):
+def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
     value = cfg.get("value", "raw")
     if value == "raw":
         centers = vals
@@ -158,15 +269,18 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg):
         centers = mu[None] + scale[None] * (vals - mus) / scs.clamp_min(1e-3)
     else:
         raise ValueError(value)
-    if cfg.get("weight", "uniform") == "exp":
-        wk = torch.exp(-dist / float(cfg["T"])) * valid
+    has = valid.sum(0) > 0
+    if _ACTIVE is None:  # fixed mixture: exactly the original computation
+        if cfg.get("weight", "uniform") == "exp":
+            wk = torch.exp(-dist / float(cfg["T"])) * valid
+        else:
+            wk = valid
+        wk = wk / wk.sum(0).clamp_min(1e-12)
     else:
-        wk = valid
-    total = wk.sum(0)
-    has = total > 0
-    wk = wk / total.clamp_min(1e-12)
-    p_dict = (wk * _laplace_bin(x[None], centers, float(cfg["gamma"]) * scale[None])).sum(0)
-    a = torch.where(has, torch.full_like(x, float(cfg["alpha"])), torch.zeros_like(x))
+        base = -dist / float(cfg["T"]) if cfg.get("weight", "uniform") == "exp" else None
+        wk = _weights(base, valid, i)
+    p_dict = (wk * _laplace_bin(x[None], centers, _gamma(i) * scale[None])).sum(0)
+    a = torch.where(has, _alpha(i, scale) * torch.ones_like(x), torch.zeros_like(x))
     p = (1 - a) * p_arm + a * p_dict
     return -torch.log2(torch.clamp_min(p, 2**-16))
 
@@ -199,14 +313,14 @@ def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
         if (grids == "all" or i in grids) and search:
             cand = _search_candidates(xi, mi, si, i, grids_r)
         if (grids == "all" or i in grids) and not search:
-            out.append(_grid_rate(xi, mi, si, CONFIG).reshape(-1))
+            out.append(_grid_rate(xi, mi, si, CONFIG, i).reshape(-1))
         elif cand is not None:
             p_arm = _laplace_bin(xi, mi, si)
-            out.append(_mixture_rate(xi, mi, si, p_arm, *cand, CONFIG).reshape(-1))
+            out.append(_mixture_rate(xi, mi, si, p_arm, *cand, CONFIG, i).reshape(-1))
         else:
             out.append(_ORIGINAL(xi, mi, si).reshape(-1))
         ptr += n
-    if torch.is_grad_enabled():
+    if search and torch.is_grad_enabled():  # (no-op for the compiled window rule)
         _TRAIN_STEP += 1
     return torch.cat(out)
 
@@ -230,5 +344,71 @@ def enable(cfg: dict) -> None:
         global _SIZES
         orig_init(self, param)
         _SIZES = [tuple(s[-2:]) for s in param.size_per_latent]
+        if CONFIG.get("learn"):
+            self.dd = DDParams(_n_candidates(_SIZES, CONFIG), CONFIG)
 
     cc_mod.CoolChicEncoder.__init__ = init
+    if not CONFIG.get("learn"):
+        return
+
+    orig_get_param = cc_mod.CoolChicEncoder.get_param
+    orig_forward = cc_mod.CoolChicEncoder.forward
+
+    def get_param(self):
+        param = orig_get_param(self)
+        if getattr(self, "dd", None) is not None:
+            param.update({f"dd.{k}": v.detach().clone() for k, v in self.dd.state_dict().items()})
+        return param
+
+    def forward(self, *args, **kwargs):
+        global _ACTIVE
+        _ACTIVE = getattr(self, "dd", None)
+        return orig_forward(self, *args, **kwargs)
+
+    cc_mod.CoolChicEncoder.get_param = get_param
+    cc_mod.CoolChicEncoder.forward = forward
+
+    import coolchic.training.train as train_mod
+
+    orig_test = train_mod.test
+
+    def test_and_report(*args, **kwargs):
+        out = orig_test(*args, **kwargs)
+        if _ACTIVE is not None:
+            print("[dd] " + json.dumps(_rounded(_ACTIVE.summary())), flush=True)
+        return out
+
+    train_mod.test = test_and_report
+
+
+def _n_candidates(sizes: list[tuple[int, int]], cfg: dict) -> list[int]:
+    grids = cfg.get("grids", "all")
+    out = []
+    for i, (_, w) in enumerate(sizes):
+        n = len(causal_offsets(w, int(cfg["radius"])))
+        if grids != "all" and i not in grids:
+            n = 0
+        elif cfg.get("rule", "window") == "search" and n:
+            n = int(cfg["k"])
+        out.append(n)
+    return out
+
+
+def _rounded(obj, nd: int = 5):
+    if isinstance(obj, float):
+        return round(obj, nd)
+    if isinstance(obj, list):
+        return [_rounded(v, nd) for v in obj]
+    if isinstance(obj, dict):
+        return {k: _rounded(v, nd) for k, v in obj.items()}
+    return obj
+
+
+def dump(path) -> bool:
+    """Write the DD parameters of the last encoder run (if learnable) to a JSON file."""
+    if _ACTIVE is None:
+        return False
+    out = {"config": CONFIG, "sizes": _SIZES, **_rounded(_ACTIVE.summary(), 6)}
+    with open(path, "w") as f:
+        json.dump(out, f, indent=1)
+    return True

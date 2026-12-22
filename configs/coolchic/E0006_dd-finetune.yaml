@@ -1,0 +1,25 @@
+# E0006: J2/J3 vs J0+ (DD proposal 12.6) — fine-tune converged E0001 encodings for the same budget
+# with the plain ARM rate (j0p) or with a learnable Dynamic Dictionary mixture in the latent rate.
+# Paired by construction: every variant starts from the same E0001 state.
+exp_id: E0006
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.004, 0.001]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 1500        # softround iterations (T 0.12 -> 0.08, noise 0.15), cosine lr from `lr`
+n_hard: 500         # hardround iterations at lr 1e-4 (as Cool-chic's last phase)
+lr: 0.001
+modules: all        # J3-like: latents, ARM, upsampling, synthesis and the DD parameters
+variants:
+  - name: j0p        # J0+: the same fine-tune with the plain ARM; two seeds = noise of the pair
+    seeds: [0, 1]
+  - name: w2-learn   # local window DD (12 causal neighbours, r=2), learnable alpha / gate / gamma
+    dd: {alpha: 0.05, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5,
+         learn: [alpha, gate, gamma], param_scale: 10.0}
+  - name: s32-learn  # non-local DD: top-8 causal matches within r=32 by coarse+template key
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
+         param_scale: 10.0}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null

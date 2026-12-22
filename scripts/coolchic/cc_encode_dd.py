@@ -11,6 +11,7 @@ plain cc_encode.py (same code path, useful as the control).
 import json
 import runpy
 import sys
+from pathlib import Path
 
 from overfitted.coolchic import COOLCHIC_ROOT, dd_patch, import_coolchic
 
@@ -35,6 +36,9 @@ def main() -> None:
         print("[cc_encode_dd] DD disabled (plain Cool-chic)", flush=True)
     sys.argv = [str(COOLCHIC_ROOT / "cc_encode.py"), *argv]
     runpy.run_path(str(COOLCHIC_ROOT / "cc_encode.py"), run_name="__main__")
+    workdir = next((a.split("=", 1)[1] for a in argv if a.startswith("--workdir=")), None)
+    if workdir and dd_patch.dump(Path(workdir) / "dd_params.json"):
+        print(f"[cc_encode_dd] learnt DD parameters written to {workdir}dd_params.json", flush=True)
 
 
 if __name__ == "__main__":

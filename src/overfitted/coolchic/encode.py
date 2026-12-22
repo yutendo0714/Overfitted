@@ -186,12 +186,17 @@ def parse_training_log(log_path: Path) -> list[dict]:
     rows: list[dict] = []
     stage = None
     header: list[str] | None = None
+    dd: dict = {}  # learnt DD parameters printed just before the next progress row
     for raw in Path(log_path).read_text(errors="replace").splitlines():
         line = raw.strip()
+        if line.startswith("[dd] {"):
+            dd = _flatten_dd(json.loads(line[5:]))
+            continue
         if m := _BANNER_RE.match(line):
             kind, k = m.groups()
             stage = f"warmup{k}" if kind.startswith("Warm") else f"train{k}"
             header = None
+            dd = {}
             continue
         if stage and (m := _CANDIDATE_RE.match(line)):
             stage = re.sub(r"/cand\d+$", "", stage) + f"/cand{m.group(2)}"
@@ -213,8 +218,18 @@ def parse_training_log(log_path: Path) -> list[dict]:
                     break
                 row[name] = _num(val)
             if all(isinstance(row.get(f), float) for f in _CURVE_FIELDS):
-                rows.append(row)
+                rows.append(row | dd)
+                dd = {}
     return rows
+
+
+def _flatten_dd(d: dict) -> dict:
+    """{"alpha": [..], "gamma": [..], "slope": [..]} -> {"dd_alpha_g0": .., ...}; drops w_logit."""
+    out = {}
+    for key in ("alpha", "gamma", "slope"):
+        for i, v in enumerate(d.get(key, [])):
+            out[f"dd_{key}_g{i}"] = float(v)
+    return out
 
 
 def write_csv(path: Path, rows: list[dict]) -> None:
