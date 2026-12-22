@@ -1,0 +1,135 @@
+#!/usr/bin/env python
+"""Encode a set of images x lambdas with Cool-chic, several encodes in parallel on one GPU.
+
+    python scripts/coolchic/encode_batch.py configs/coolchic/E0001_kodak-baseline.yaml \
+        [key=value ...]
+
+Each (image, lambda) job runs cc_encode.py in outputs/<exp_id>/<set>/<stem>/lmbda-<l>/. When a job
+finishes, its training curve and final numbers go to its own wandb run (group = exp_id) and a row
+is appended to outputs/<exp_id>/results.csv. Jobs whose decoder TSV already exists are skipped,
+so a stopped batch can be restarted with the same command.
+"""
+
+import argparse
+import concurrent.futures as cf
+import csv
+import time
+from pathlib import Path
+
+from overfitted.config import load_config
+from overfitted.coolchic.encode import (
+    EncodeJob,
+    job_to_dict,
+    parse_training_log,
+    read_results,
+    run_encode,
+    write_csv,
+)
+from overfitted.data import list_images
+from overfitted.paths import OUTPUT_ROOT
+from overfitted.utils.runs import start_run
+
+
+def lmbda_tag(lmbda: float) -> str:
+    return f"lmbda-{lmbda:g}"
+
+
+def build_jobs(cfg) -> list[EncodeJob]:
+    paths = list_images(cfg.image_set)
+    by_stem = {p.stem: p for p in paths}
+    stems = list(cfg.images) if cfg.get("images") else [p.stem for p in paths]
+    jobs = []
+    # image-major order: the first images get all their lambdas first (dev subset first)
+    for stem in stems:
+        for lmbda in cfg.lmbdas:
+            workdir = OUTPUT_ROOT / cfg.exp_id / cfg.image_set / stem / lmbda_tag(lmbda)
+            jobs.append(
+                EncodeJob(
+                    image=by_stem[stem],
+                    lmbda=float(lmbda),
+                    workdir=workdir,
+                    dec_cfg=cfg.dec_cfg,
+                    n_itr=int(cfg.n_itr),
+                    extra_args=list(cfg.get("extra_args") or []),
+                )
+            )
+    return jobs
+
+
+def append_row(path: Path, row: dict) -> None:
+    new = not path.exists()
+    with open(path, "a", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(row))
+        if new:
+            w.writeheader()
+        w.writerow(row)
+
+
+def log_job(cfg, job: EncodeJob, timing: dict) -> dict:
+    stem = job.image.stem
+    name = f"{cfg.image_set}/{stem}/{lmbda_tag(job.lmbda)}"
+    curve = parse_training_log(job.log_path)
+    write_csv(job.workdir / "train_curve.csv", curve)
+    res = read_results(job)
+    res.update({"image_set": cfg.image_set, "stem": stem, **timing})
+    run = start_run(
+        cfg.exp_id,
+        name,
+        {**job_to_dict(job), "batch": dict(cfg)},
+        job_type="encode",
+        tags=[cfg.image_set, "coolchic", lmbda_tag(job.lmbda)],
+        mode=cfg.get("wandb_mode"),
+    )
+    train_rows = [r for r in curve if r["stage"].startswith("train")]
+    for r in train_rows:
+        run.log(
+            {f"train/{k}": v for k, v in r.items() if k not in ("stage", "itr")}
+            | {"train/phase": int(r["stage"][5:])},
+            step=int(r["itr"]),
+        )
+    run.finish(res)
+    return res
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap.add_argument("config")
+    ap.add_argument("overrides", nargs="*", help="OmegaConf dotlist overrides, e.g. n_workers=2")
+    ap.add_argument("--dry-run", action="store_true", help="print the jobs and exit")
+    args = ap.parse_args()
+    cfg = load_config(args.config, args.overrides)
+
+    jobs = build_jobs(cfg)
+    todo = [j for j in jobs if not j.is_done()]
+    print(f"{cfg.exp_id}: {len(jobs)} jobs, {len(jobs) - len(todo)} already done", flush=True)
+    if args.dry_run:
+        for j in todo:
+            print(" ".join(j.command()))
+        return
+
+    results_csv = OUTPUT_ROOT / cfg.exp_id / "results.csv"
+    t_start = time.time()
+    n_done = 0
+    with cf.ThreadPoolExecutor(max_workers=int(cfg.n_workers)) as pool:
+        futures = {pool.submit(run_encode, j, cfg.get("threads_per_job")): j for j in todo}
+        for fut in cf.as_completed(futures):
+            job = futures[fut]
+            timing = fut.result()
+            n_done += 1
+            tag = f"[{n_done}/{len(todo)}] {job.image.stem} {lmbda_tag(job.lmbda)}"
+            if timing["returncode"] != 0 or not job.is_done():
+                print(f"{tag} FAILED rc={timing['returncode']} log={job.log_path}", flush=True)
+                continue
+            res = log_job(cfg, job, timing)
+            append_row(results_csv, res)
+            elapsed = time.time() - t_start
+            print(
+                f"{tag} psnr={res['psnr_db']:.3f} bpp={res['rate_bpp']:.4f} "
+                f"wall={timing['wall_s']:.0f}s elapsed={elapsed / 60:.1f}min",
+                flush=True,
+            )
+    print(f"done in {(time.time() - t_start) / 60:.1f} min", flush=True)
+
+
+if __name__ == "__main__":
+    main()

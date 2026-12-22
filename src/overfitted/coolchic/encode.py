@@ -1,0 +1,195 @@
+"""Run the Cool-chic encoder (cc_encode.py) as a subprocess and read back what it produced.
+
+One `EncodeJob` = one image at one lambda. Its workdir receives everything cc_encode.py writes
+(0000-frame_encoder.pt, result TSVs, decoded PNG, bitstream.cool) plus our encode.log.
+"""
+
+import csv
+import os
+import re
+import subprocess
+import sys
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from . import COOLCHIC_ROOT
+
+FRAME_PREFIX = "0000-"  # single intra frame: display order 0
+
+
+@dataclass
+class EncodeJob:
+    image: Path
+    lmbda: float
+    workdir: Path
+    dec_cfg: str = "cfg/dec/intra/hop.cfg"  # relative to COOLCHIC_ROOT
+    n_itr: int = 10000
+    extra_args: list[str] = field(default_factory=list)
+
+    @property
+    def bitstream(self) -> Path:
+        return self.workdir / "bitstream.cool"
+
+    @property
+    def log_path(self) -> Path:
+        return self.workdir / "encode.log"
+
+    @property
+    def frame_encoder(self) -> Path:
+        return self.workdir / f"{FRAME_PREFIX}frame_encoder.pt"
+
+    def is_done(self) -> bool:
+        return (self.workdir / f"{FRAME_PREFIX}results_decoder.tsv").is_file()
+
+    def command(self) -> list[str]:
+        return [
+            sys.executable,
+            "cc_encode.py",
+            "-i",
+            str(self.image),
+            "-o",
+            str(self.bitstream),
+            f"--workdir={self.workdir}/",
+            f"--dec_cfg_residue={self.dec_cfg}",
+            f"--n_itr={self.n_itr}",
+            f"--lmbda={self.lmbda}",
+            *self.extra_args,
+        ]
+
+
+def run_encode(job: EncodeJob, threads: int | None = None) -> dict:
+    """Run one encode to completion (blocking). Returns {"returncode", "wall_s"}."""
+    job.workdir.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    if threads:
+        env["OMP_NUM_THREADS"] = str(threads)
+        env["MKL_NUM_THREADS"] = str(threads)
+    t0 = time.perf_counter()
+    with open(job.log_path, "w") as log:
+        log.write("$ " + " ".join(job.command()) + "\n")
+        log.flush()
+        proc = subprocess.run(
+            job.command(), cwd=COOLCHIC_ROOT, stdout=log, stderr=subprocess.STDOUT, env=env
+        )
+    return {"returncode": proc.returncode, "wall_s": time.perf_counter() - t0}
+
+
+def _read_ws_table(path: Path) -> list[dict]:
+    """Read a whitespace-separated table with a header line (Cool-chic's *.tsv files)."""
+    lines = [ln.split() for ln in path.read_text().splitlines() if ln.strip()]
+    header, rows = lines[0], lines[1:]
+    return [dict(zip(header, row, strict=False)) for row in rows]
+
+
+def _num(x: str) -> float | str:
+    try:
+        return float(x)
+    except ValueError:
+        return x
+
+
+def read_results(job: EncodeJob) -> dict:
+    """Final numbers of a finished job: encoder-side estimate, decoded bitstream, file size."""
+    enc = _read_ws_table(job.workdir / f"{FRAME_PREFIX}results_encoder.tsv")[-1]
+    dec = _read_ws_table(job.workdir / f"{FRAME_PREFIX}results_decoder.tsv")[-1]
+    n_pixels = int(float(dec["n_pixels"]))
+    n_bytes = job.bitstream.stat().st_size
+    out = {
+        "seq_name": dec["seq_name"],
+        "lmbda": float(dec["lmbda"]),
+        "n_pixels": n_pixels,
+        "img_size": enc.get("img_size"),
+        # decoded bitstream (what counts)
+        "psnr_db": float(dec["psnr_db"]),
+        "rate_bpp": float(dec["rate_bpp"]),
+        "loss": float(dec["loss"]),
+        "bitstream_bytes": n_bytes,
+        "file_bpp": 8.0 * n_bytes / n_pixels,
+        # encoder-side estimate after NN quantization (no real entropy coder)
+        "enc_psnr_db": float(enc["psnr_db"]),
+        "enc_rate_bpp": float(enc["rate_bpp"]),
+        "enc_latent_bpp": float(enc["latent_bpp"]),
+        "enc_nn_bpp": float(enc["nn_bpp"]),
+        "enc_time_sec": float(enc["time_sec"]),
+        "enc_itr": int(float(enc["itr"])),
+        "mac_per_pixel": float(enc["mac_decoded_pixel"]),
+    }
+    for k, v in enc.items():
+        if k.startswith("residue_") and k.endswith("_rate_bpp"):
+            out["enc_nn_" + k[len("residue_") : -len("_rate_bpp")] + "_bpp"] = float(v)
+    return out
+
+
+_BANNER_RE = re.compile(r"^-+\s+(Warm-up phase|Training phase):\s+(\d+)\s+-+$")
+_CANDIDATE_RE = re.compile(r"^Candidate n° (\d+) , ID = (\d+)")
+_CURVE_FIELDS = [
+    "loss",
+    "nn_bpp",
+    "latent_bpp",
+    "dist_db",
+    "psnr_db",
+    "rate_bpp",
+    "time_sec",
+    "itr",
+]
+
+
+def parse_training_log(log_path: Path) -> list[dict]:
+    """Training-progress rows printed by cc_encode.py, tagged with their stage.
+
+    Returns dicts with the _CURVE_FIELDS (floats) plus lr / sr_temp / noise when printed, and
+    `stage` = "warmup<k>/cand<id>" or "train<k>". Rows under "Results at the end of the phase"
+    and the RDOQ tables are skipped (they repeat or describe NN quantization).
+    """
+    rows: list[dict] = []
+    stage = None
+    header: list[str] | None = None
+    for raw in Path(log_path).read_text(errors="replace").splitlines():
+        line = raw.strip()
+        if m := _BANNER_RE.match(line):
+            kind, k = m.groups()
+            stage = f"warmup{k}" if kind.startswith("Warm") else f"train{k}"
+            header = None
+            continue
+        if stage and (m := _CANDIDATE_RE.match(line)):
+            stage = re.sub(r"/cand\d+$", "", stage) + f"/cand{m.group(2)}"
+            continue
+        if line.startswith("Results at the end") or line.startswith("Time quantize_model"):
+            header = None
+            if line.startswith("Time quantize_model"):
+                stage = None
+            continue
+        if line.startswith("loss ") and "itr" in line:
+            fields = line.split()
+            header = fields if "lr" in fields else None  # only progress tables carry lr
+            continue
+        if header and stage and line and line[0] in "0123456789-":
+            vals = line.split()
+            row = {"stage": stage}
+            for name, val in zip(header, vals, strict=False):
+                if name == "record":
+                    break
+                row[name] = _num(val)
+            if all(isinstance(row.get(f), float) for f in _CURVE_FIELDS):
+                rows.append(row)
+    return rows
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    if not rows:
+        return
+    keys: list[str] = []
+    for r in rows:
+        keys += [k for k in r if k not in keys]
+    with open(path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=keys)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def job_to_dict(job: EncodeJob) -> dict:
+    d = asdict(job)
+    d["image"] = str(job.image)
+    d["workdir"] = str(job.workdir)
+    return d

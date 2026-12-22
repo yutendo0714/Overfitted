@@ -1,0 +1,17 @@
+# E0001: Cool-chic 5.0.1 baseline on Kodak (docs/experiments/E0001_coolchic-kodak-baseline.md)
+# Run: python scripts/coolchic/encode_batch.py configs/coolchic/E0001_kodak-baseline.yaml
+exp_id: E0001
+image_set: kodak
+# Dev subset first (used to choose DD hyperparameters in E0003), then the other 18 images.
+#   01 door/brick (complex), 03 hats (smooth), 08 buildings/windows (regular),
+#   13 river/mountains (complex natural), 19 lighthouse/fence (regular), 23 parrots (smooth)
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23,
+         kodim02, kodim04, kodim05, kodim06, kodim07, kodim09, kodim10, kodim11, kodim12,
+         kodim14, kodim15, kodim16, kodim17, kodim18, kodim20, kodim21, kodim22, kodim24]
+lmbdas: [0.02, 0.004, 0.001, 0.0004, 0.0001]  # same 5 points as results/v5.0
+dec_cfg: cfg/dec/intra/hop.cfg                 # HOP, ~2 kMAC/pixel
+n_itr: 10000                                   # Cool-chic docs default
+extra_args: []
+n_workers: 4
+threads_per_job: 4
+wandb_mode: null                               # null -> WANDB_MODE env / online

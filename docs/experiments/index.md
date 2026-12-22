@@ -7,3 +7,6 @@
 | ID | 日付 | フェーズ | タイトル | 状態 | 結論 |
 |---|---|---|---|---|---|
 | [E0000](E0000_smoke-test.md) | 2026-12-22 | P00 | 環境・ワークフローのスモークテスト | done | 基盤 (GPU 学習・データ・指標・wandb・tmux・ログ) が端から端まで動いた |
+| [E0001](E0001_coolchic-kodak-baseline.md) | 2026-12-22 | P01 | Cool-chic 5.0.1 ベースライン (Kodak 24枚 × 5λ, HOP, 10k itr) | planned | - |
+| [E0002](E0002_coolchic-rate-anatomy.md) | 2026-12-22 | P01 | Cool-chic の符号量内訳と ARM の当てはまりの分析 (ボトムアップ) | planned | - |
+| [E0003](E0003_dd-headroom-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在・追加学習なしの Dynamic Dictionary 余地調査 (B0–B6, Gate A) | planned | - |
