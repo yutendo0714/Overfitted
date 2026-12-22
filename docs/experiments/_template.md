@@ -6,7 +6,7 @@
 | 日付 | {{DATE}} |
 | フェーズ | {{PHASE}} |
 | 状態 | planned |
-| wandb | [group {{ID}}](https://wandb.ai/mayuyuto0714-waseda-university/overfitted/groups/{{ID}}) |
+| wandb | [group {{ID}}](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/{{ID}}) |
 | コード | commit `-` (branch `-`) |
 | 設定 | `configs/-` |
 | コマンド | `scripts/tmux/run.sh -` |

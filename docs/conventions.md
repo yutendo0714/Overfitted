@@ -40,7 +40,9 @@
 | notes | 実験記録のパス (`docs/experiments/E0001_<slug>.md`) |
 | config `_meta` | git commit / branch / dirty、argv、host、開始時刻、出力先 |
 
-- 実験のグループ URL: `https://wandb.ai/mayuyuto0714-waseda-university/overfitted/groups/E0001`
+- 実験のグループ URL: `https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0001`
+- W&B の UI は `forge.coreweave.com/wandb/...` で配信されている (wandb.ai ではない)。各 run の正確な URL は
+  `outputs/<ID>/<name>/meta.json` の `wandb.url` に残る。
 - 学習曲線など run ごとの情報は wandb を、実験をまたぐ比較と結論は Markdown の記録を正とする。
 - オフラインで走らせるとき: `WANDB_MODE=offline`。後で `wandb sync outputs/wandb/offline-run-*` で送る。
 
