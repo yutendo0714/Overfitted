@@ -47,7 +47,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0023](../experiments/E0023_dd-finetune-universal.md) | 共有ヘッドを fine-tune の DD に入れる | Kodak は送るものなしで −0.21 pt (12/12)。固定潜在からの予測の 1.1 倍。大きい画像は走行中 (0828 −0.94 pt) |
 | [E0024](../experiments/E0024_search-cost.md) | 候補探索の計算量と利得 (半径、key) | s8-tmpl で Cool-chic の 0.4 倍の費用、s32 の 83〜88% |
 | [E0025](../experiments/E0025_hash-search.md) | 完全一致のハッシュ探索 | 不支持。s8-tmpl の約半分。近くのだいたいの一致が効く |
-| [E0026](../experiments/E0026_causal-feedback.md) | 因果的なフィードバック (近くの当たりの率) | 小さいが一貫して効く (Kodak +0.08%、大きい画像 +0.11%)。seed で追試中 |
+| [E0026](../experiments/E0026_causal-feedback.md) | 因果的なフィードバック (近くの当たりの率) | 小さいが一貫して効く。seed 3 本で fc8 は Kodak −0.085、大きい 4 枚 −0.152 pt (35/36) |
 | [E0027](../experiments/E0027_head-adaptation.md) | 共有ヘッドを画像ごとに合わせて送る (bias・全 bias・最後の層・全部) | 元が取れるのは大きい自己相似の画像だけ。Kodak では 0.01 pt |
 | [E0028](../experiments/E0028_head-data.md) | 共有ヘッドの学習データの量と種類 | 枚数で伸びが抑えられている (fc32: 9 枚 −0.28% → 18 枚 −0.44%)。大きさは効かない |
 | [E0029](../experiments/E0029_image-codes.md) | 画像ごとのコード (auto-decoder) | 効かない。Kodak での画像ごとの利得は、ほぼ全部が当てはめ (半分で学習・半分で測ると +1.41%) |
