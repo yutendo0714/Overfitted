@@ -14,5 +14,12 @@ extra_args: []
 n_workers: 2
 threads_per_job: 4
 wandb_mode: null
+# Controls, each frozen and not counted in the same way (ARMs written by scripts/arm/export_arm.py):
+#   hop-ownarm      oracle: the ARM + IFCE this image ended with in E0001 (same lambda)
+#   hop-kodim02arm  transplant: kodim02's E0001 ARM (same lambda), one image's trained ARM
+#   hop-initarm     random: Cool-chic's own initialisation (seed 0), an untrained ARM
 variants:
   - {name: hop-sharedarm, shared_arm: outputs/E0044/fixed-latent/hop.pt}
+  - {name: hop-ownarm, shared_arm: "outputs/E0045/arms/own-{image}-lmbda-{lmbda}.pt"}
+  - {name: hop-kodim02arm, shared_arm: "outputs/E0045/arms/own-kodim02-lmbda-{lmbda}.pt"}
+  - {name: hop-initarm, shared_arm: outputs/E0045/arms/init-s0.pt}

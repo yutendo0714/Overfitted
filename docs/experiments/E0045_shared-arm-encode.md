@@ -25,6 +25,7 @@ E0044 (固定潜在) では、画像をまたいで学習した共有 ARM は、
 - H-SE1: λ=2e-2 では、共有 ARM で最初から符号化した J (エンコーダ側、ARM・IFCE のビットなし) が、E0001 の HOP の J より小さい (2 枚とも)。
   - ARM・IFCE のパラメータは、λ=2e-2 で全レートの 21% (kodim01)・30% (kodim23) を占める。
   - 潜在の増え方が固定潜在 (+58%) より大きく縮めば、勝てる。
+- H-SE2: 共有 ARM は、移植 (1 枚の ARM) とランダムの ARM より J が小さく、oracle (自分の ARM) との差は ARM のビットの分より小さい。
 - 判定の目安: 最初からの符号化どうしの J の差は 0.3〜1.8% ゆれる (E0033)。1.5% より大きい差だけを読む。
 
 ## 方法・設定
@@ -33,8 +34,21 @@ E0044 (固定潜在) では、画像をまたいで学習した共有 ARM は、
 - 符号化: Cool-chic 5.0.1、HOP、10k itr、E0001 と同じ設定。
   - 残差の Cool-chic の ARM・IFCE を E0044 の共有 ARM (hop。HOP の ARM と同じ構造、Kodak 18 枚 + コーパス 64 枚の λ=1e-3 の潜在で学習) で置き換える。
   - 学習中は固定し (requires_grad False。warm-up の候補ごとにも入れ直す)、NN のレートに数えない。
-  - 量子化の段では、ARM のレートが 0 なので、最も細かい量子化の刻みが選ばれる。
+  - 共有 ARM の重みは、読み込むときに Cool-chic の表で最も細かい刻み (重み 2^-8、バイアス 2^-16) で一度だけ量子化する。
+    復号側が持つ ARM と、学習に使う ARM がビット単位で同じになる。
+  - 学習のあとの量子化 (quantize_model) と RDOQ (rdoq_model) からは、ARM・IFCE を外す (modules_to_send から一時的に除く)。
+    終わったあとに、ARM・IFCE が共有の重みとビット単位で等しいことを確かめる。違えば止める。
+    - 最初の試走では外していなかった。そのため、レート 0 の ARM を RDOQ が自由に動かし (共有の重みから最大 0.24)、画像ごとの ARM になっていた。この試走は捨てた。
   - ビットストリームには ARM も入るので、復号側のファイルサイズには ARM のビットが含まれる。比較はエンコーダ側 (results_encoder.tsv) で行う。
+- 対照 (どれも同じように固定し、レートに数えない。ARM は `scripts/arm/export_arm.py` で書き出す):
+  - hop-ownarm (oracle): その画像が E0001 (同じ λ) で最後に持っていた ARM・IFCE。
+    「復号側がこの画像に合う ARM をすでに知っている」場合で、共有 ARM の上限の目安になる。
+  - hop-kodim02arm (移植): kodim02 の E0001 (同じ λ) の ARM。学習済みだが 1 枚だけの ARM。
+    共有 ARM がこれより良ければ、多くの画像で学習した効果がある。
+  - hop-initarm (ランダム): Cool-chic 自身の初期化 (seed 0) のまま、学習していない ARM。
+    ARM のビットを消しただけでどこまで行くか (潜在と合成だけで合わせる) を測る。
+  - 書き出し: `python scripts/arm/export_arm.py own outputs/E0001/kodak/<画像>/lmbda-0.02 outputs/E0045/arms/own-<画像>-lmbda-0.02.pt` (kodim01・kodim23・kodim02)、
+    `python scripts/arm/export_arm.py init outputs/E0001/kodak/kodim01/lmbda-0.02 outputs/E0045/arms/init-s0.pt --seed 0`。
 - 比較: E0001 の HOP の J (エンコーダ側、ARM・IFCE のビット込み)。
   - あわせて、E0001 から ARM・IFCE のビットだけを引いた J も見る (「画像ごとの ARM がただで送れたら」の参考値。実在しない上限)。
 - 実装の確認: 共有 ARM を Cool-chic の ARM・IFCE に入れると、Cool-chic の計算するビットが共有 ARM 自身のビットと一致する (`tests/test_shared_arm_patch.py`)。

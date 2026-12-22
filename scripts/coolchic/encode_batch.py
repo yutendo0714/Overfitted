@@ -48,7 +48,8 @@ def variants(cfg) -> list[dict]:
     """{name, dd, reps, dec_cfg, extra_args, shared_arm} per variant; a config without `variants`
     is a single plain variant. A variant may set its own dec_cfg / extra_args (default: the
     config's), e.g. another decoder configuration or a larger ARM (E0033), and a frozen shared
-    ARM that is not sent (shared_arm: a scripts/arm/shared_arm.py model, E0045)."""
+    ARM that is not sent (shared_arm: a scripts/arm/shared_arm.py model, E0045; {image} and
+    {lmbda} in its path are filled per job)."""
     default_reps = int(cfg.get("repeats") or 1)
     base = {"dec_cfg": cfg.dec_cfg, "extra_args": list(cfg.get("extra_args") or [])}
     if not cfg.get("variants"):
@@ -67,6 +68,14 @@ def variants(cfg) -> list[dict]:
             }
         )
     return out
+
+
+def shared_arm_path(template: str | None, stem: str, lmbda: float) -> str | None:
+    """A variant's shared_arm may name the image and lambda, e.g. the image's own ARM as an
+    oracle: "outputs/E0045/arms/own-{image}-lmbda-{lmbda}.pt" (E0045)."""
+    if template is None:
+        return None
+    return str(template).format(image=stem, lmbda=f"{float(lmbda):g}")
 
 
 def job_tag(job: EncodeJob, cfg) -> str:
@@ -100,7 +109,7 @@ def build_jobs(cfg) -> list[EncodeJob]:
                             n_itr=int(cfg.n_itr),
                             extra_args=list(v["extra_args"]),
                             dd=v["dd"],
-                            shared_arm=v["shared_arm"],
+                            shared_arm=shared_arm_path(v["shared_arm"], stem, lmbda),
                         )
                     )
     if cfg.get("order", "image-major") == "lambda-major":
