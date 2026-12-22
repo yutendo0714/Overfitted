@@ -12,4 +12,5 @@
 | [E0003](E0003_dd-headroom-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在・追加学習なしの Dynamic Dictionary 余地調査 (B0–B6, Gate A) | planned | - |
 | [E0004](E0004_dd-joint-pilot.md) | 2026-12-22 | P01 | DD を潜在のレートに入れた共同 RD 最適化の小試験 (窓辞書 3 種 vs 対照) | planned | - |
 | [E0005](E0005_learned-probe-fixed-latent.md) | 2026-12-22 | P01 | 固定潜在の予測可能性の上限: 学習した補正器 (同一記号 / 別ブロック) | planned | - |
-| [E0006](E0006_dd-finetune.md) | 2026-12-22 | P01 | J2 vs J0+: 収束済み Cool-chic を DD レートあり/なしで fine-tune する対比較 | planned | - |
+| [E0006](E0006_dd-finetune.md) | 2026-12-22 | P01 | J2 vs J0+: 収束済み Cool-chic を DD レートあり/なしで fine-tune する対比較 | running | - |
+| [E0007](E0007_dd-screen-content.md) | 2026-12-22 | P01 | スクリーンコンテンツ (MLSCID) での DD: 自己相似性が高い画像で効くか | planned | - |

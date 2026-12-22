@@ -1,0 +1,23 @@
+# E0007 step 3: the E0006 fine-tune pairs (J0+ vs learnable DD) on the screen-content states.
+exp_id: E0007
+image_set: mlscid
+images: [SC_N_113, SC_N_169, SC_N_158, SC_N_116, SC_N_164, SC_N_125]
+lmbdas: [0.004, 0.001, 0.0004, 0.0001]
+source: "E0007/{set}/{stem}/{lmbda_tag}"
+n_soft: 1500
+n_hard: 500
+lr: 0.001
+modules: all
+variants:
+  - name: j0p
+    seeds: [0, 1]
+  - name: w2-learn
+    dd: {alpha: 0.05, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5,
+         learn: [alpha, gate, gamma], param_scale: 10.0}
+  - name: s32-learn
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
+         param_scale: 10.0}
+n_workers: 4
+threads_per_job: 4
+wandb_mode: null

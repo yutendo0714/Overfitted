@@ -1,0 +1,15 @@
+# E0007 step 1: Cool-chic 5.0.1 baseline encodes of screen-content images (MLSCID test).
+# Images chosen by exact self-similarity (share of non-flat 8x8 blocks with an identical block
+# at an earlier raster position; Kodak: 0 for all 24 images):
+#   SC_N_113 0.77 (PCB layout)   SC_N_169 0.62   SC_N_158 0.26 (weather map)
+#   SC_N_116 0.13                SC_N_164 0.00   SC_N_125 0.00 (rendered game scene)
+exp_id: E0007
+image_set: mlscid
+images: [SC_N_113, SC_N_169, SC_N_158, SC_N_116, SC_N_164, SC_N_125]
+lmbdas: [0.004, 0.001, 0.0004, 0.0001]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 4
+threads_per_job: 4
+wandb_mode: null
