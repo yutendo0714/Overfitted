@@ -193,6 +193,21 @@ def test_causal_box_sum(r):
             assert float(got[y, x]) == pytest.approx(want, abs=1e-5), (y, x)
 
 
+def test_gated_feedback(grids):
+    """keep (E0037): all kept = the ungated feedback; none kept = no dictionary hits counted."""
+    gi = grids[0]
+    c = gather_candidates(gi, RULE, 0)
+    ctr = centers(gi, c, "raw")
+    w, _ = normalize(torch.exp(-c.dist), c.valid)
+    names = ["hit_local", "arm_hit_local", "rescue_local", "fa_local"]
+    base = lg.feedback_features(gi.t, gi.mu, ctr, w, 3, names)
+    ones = torch.ones_like(gi.t, dtype=torch.bool)
+    assert torch.equal(lg.feedback_features(gi.t, gi.mu, ctr, w, 3, names, keep=ones), base)
+    none = lg.feedback_features(gi.t, gi.mu, ctr, w, 3, names, keep=~ones)
+    dict_rows = [0, 2, 3]  # FEEDBACK order: hit_local, arm_hit_local, rescue_local, fa_local
+    assert torch.equal(none[1], base[1]) and float(none[dict_rows].abs().sum()) == 0.0
+
+
 def test_feedback_features_are_causal(grids):
     """Changing a symbol changes the feedback features only at later positions."""
     rule = {"name": "s2", "kind": "search", "key": "tmpl", "radius": 2, "k": 4}

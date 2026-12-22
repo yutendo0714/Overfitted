@@ -24,7 +24,7 @@ import torch
 from torch import Tensor, nn
 
 from .causal import causal_offsets
-from .headroom import GridInputs, centers, gather_candidates
+from .headroom import GridInputs, _template, centers, gather_candidates
 from .mixture import P_MIN, laplace_bin, normalize
 
 FEATURES_DICT = (
@@ -63,11 +63,18 @@ def causal_box_sum(v: Tensor, r: int) -> Tensor:
 
 
 def feedback_features(
-    t: Tensor, mu: Tensor, ctr: Tensor | None, w: Tensor | None, r: int, names
+    t: Tensor,
+    mu: Tensor,
+    ctr: Tensor | None,
+    w: Tensor | None,
+    r: int,
+    names,
+    keep: Tensor | None = None,
 ) -> Tensor:
     """[F, H, W] causal feedback features (FEEDBACK / FEEDBACK_SELF restricted to `names`):
     local rates of hits of the top candidate and of the ARM's mode on the decoded symbols around
-    (computed from decoded values only, so the decoder can compute them too)."""
+    (computed from decoded values only, so the decoder can compute them too). keep [H, W]: the
+    positions a sparse DD searches (E0037); the dictionary's rates count only those."""
     arm_ok = (torch.round(mu) == t).to(t.dtype)
     ones = torch.ones_like(t)
     n_all = causal_box_sum(ones, r)
@@ -76,6 +83,8 @@ def feedback_features(
     out["armwrong_n"] = torch.log1p(n_wrong) / 4
     if ctr is not None:
         has = (w.sum(0) > 0).to(t.dtype)
+        if keep is not None:
+            has = has * keep.to(t.dtype)
         top = w.argmax(0, keepdim=True)
         hit = (torch.round(torch.gather(ctr, 0, top)[0]) == t).to(t.dtype) * has
         out["hit_local"] = causal_box_sum(hit, r) / causal_box_sum(has, r).clamp_min(1)
@@ -90,6 +99,17 @@ def feedback_features(
     if unknown:
         raise ValueError(f"unknown feedback features {sorted(unknown)}")
     return torch.stack([out[k] for k in order if k in names])
+
+
+def sparse_keep(gi: GridInputs, gate: dict) -> Tensor:
+    """[H, W] the positions a sparse DD keeps (E0034; coolchic.dd_patch gate_log2b / skip_flat):
+    gate {log2b: tau, skip_flat: bool}: log2(b) > tau, and the template not all zero."""
+    keep = torch.ones_like(gi.t, dtype=torch.bool)
+    if gate.get("log2b") is not None:
+        keep &= torch.log2(gi.b) > float(gate["log2b"])
+    if gate.get("skip_flat"):
+        keep &= (_template(gi) != 0).any(0)
+    return keep
 
 
 @dataclass
@@ -191,10 +211,13 @@ def collect(
     feedback: list[str] | None = None,
     feedback_radius: int = 8,
     cand_extra: bool = False,
+    feedback_gate: dict | None = None,
 ) -> Symbols:
     """Symbols of `grids` with their candidates under `rule` (None: self, no dictionary).
     feedback: names of causal feedback features (FEEDBACK) appended to x (E0026);
-    cand_extra: also the candidates' own ARM widths and spatial distances (Symbols.cb / csd)."""
+    cand_extra: also the candidates' own ARM widths and spatial distances (Symbols.cb / csd);
+    feedback_gate: the dictionary's feedback only from the positions a sparse DD with this gate
+    searches (sparse_keep, E0037)."""
     if cand_extra and (rule is None or rule["kind"] == "hash"):
         raise ValueError("cand_extra: for the search / random / window rules")
     parts, extras = [], []
@@ -230,8 +253,9 @@ def collect(
                 extras.append((cb.flatten(1), csd.flatten(1)))
         if feedback:
             dict_part = None if rule is None else (ctr, w)
+            keep = sparse_keep(gi, feedback_gate) if feedback_gate and dict_part else None
             fb = feedback_features(
-                gi.t, gi.mu, *(dict_part or (None, None)), feedback_radius, feedback
+                gi.t, gi.mu, *(dict_part or (None, None)), feedback_radius, feedback, keep=keep
             )
             x = torch.cat([x, fb.flatten(1).T], 1)
         parts.append((gi.t, gi.mu, gi.b, gi.p_arm, ctr.flatten(1), w.flatten(1), has.flatten(), x))

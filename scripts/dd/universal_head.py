@@ -26,7 +26,8 @@ drawn once (its seed is its position in train_states + loo_states) and reused by
 cfg "train_gate" (E0036): train only on the symbols a sparse DD keeps, {log2b: tau, skip_flat:
 bool} as dd_patch's gate_log2b / skip_flat (evaluate such heads with scripts/dd/sparse_dd.py):
 train_per_state of the kept symbols, or with "after: true" the kept ones of the ungated subset
-(the symbols an ungated head of the same seed sees there)."""
+(the symbols an ungated head of the same seed sees there). A reference's "feedback_gate" (same
+form, E0037): its dictionary feedback counts only the positions that gate keeps."""
 
 import argparse
 import glob
@@ -39,7 +40,7 @@ import torch
 from overfitted.config import load_config
 from overfitted.coolchic.state import extract_state
 from overfitted.dd import learned_gate as lg
-from overfitted.dd.headroom import _template, prepare
+from overfitted.dd.headroom import prepare
 from overfitted.dd.mixture import bits
 from overfitted.paths import PROJECT_ROOT
 from overfitted.utils.runs import start_run
@@ -84,19 +85,14 @@ def collect(grids, ref: dict, cfg: dict) -> lg.Symbols:
         feedback=list(ref.get("feedback", [])),
         feedback_radius=int(ref.get("feedback_radius", 8)),
         cand_extra=bool(ref.get("cand_extra", False)),  # heads' spec "cand_extra" (E0032)
+        feedback_gate=ref.get("feedback_gate"),  # feedback of a sparse DD (E0037)
     )
 
 
-def gate_keep(grids, s: lg.Symbols, gate: dict) -> torch.Tensor:
+def gate_keep(grids, gate: dict) -> torch.Tensor:
     """The symbols a sparse DD keeps (dd_patch gate_log2b / skip_flat, E0034), in the order of
     collect (grid by grid, raster)."""
-    keep = torch.ones(s.n, dtype=torch.bool, device=s.b.device)
-    if gate.get("log2b") is not None:
-        keep &= torch.log2(s.b) > float(gate["log2b"])
-    if gate.get("skip_flat"):
-        flat = torch.cat([(_template(gi) == 0).all(0).flatten() for gi in grids])
-        keep &= ~flat.to(keep.device)
-    return keep
+    return torch.cat([lg.sparse_keep(gi, gate).flatten() for gi in grids])
 
 
 def all_names(ref: dict):
@@ -188,9 +184,9 @@ def train(
                 idx = lg.subsample_index(s.n, n_state, seed)
             elif gate.get("after"):  # the kept symbols of the ungated subset (E0036's control)
                 idx = lg.subsample_index(s.n, n_state, seed)
-                idx = idx[gate_keep(grids, s, gate).cpu()[idx]]
+                idx = idx[gate_keep(grids, gate).cpu()[idx]]
             else:  # n_state of the kept symbols
-                kept = torch.nonzero(gate_keep(grids, s, gate).cpu()).flatten()
+                kept = torch.nonzero(gate_keep(grids, gate).cpu()).flatten()
                 idx = kept[lg.subsample_index(kept.numel(), n_state, seed)]
             sub = lg.to_device(lg.select(s, idx.to(s.t.device)), "cpu"), meta["stem"]
             if cache is not None:

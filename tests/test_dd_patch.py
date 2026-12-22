@@ -211,7 +211,9 @@ def test_feature_gate_config_is_checked():
 SEARCH = {"rule": "search", "k": 4, "key": "tmpl", "radius": 2, "refresh": 1, "value": "cres"}
 
 
-def _save_head(path, head="mixr", k=4, randomise=False, feedback=(), n_in=None, cand_extra=()):
+def _save_head(
+    path, head="mixr", k=4, randomise=False, feedback=(), n_in=None, cand_extra=(), fb_gate=None
+):
     from overfitted.dd import learned_gate as lg
 
     spec = {"name": "h", "head": head, "kind": "mlp", "hidden": 4, "cands": True}
@@ -226,7 +228,8 @@ def _save_head(path, head="mixr", k=4, randomise=False, feedback=(), n_in=None, 
     torch.save(
         {
             "spec": spec,
-            "ref": {"name": "s", "rule": rule, "feedback": list(feedback), "feedback_radius": 3},
+            "ref": {"name": "s", "rule": rule, "feedback": list(feedback), "feedback_radius": 3}
+            | ({"feedback_gate": fb_gate} if fb_gate else {}),
             "n_in": n_in,
             "state_dict": model.state_dict(),
             "cfg": {"value": "cres", "T": 1.0, "alpha0": 0.1, "gamma0": 0.5, "level_by": "ds"},
@@ -275,18 +278,25 @@ def test_shared_head_bias_gets_gradients(grids, tmp_path):
     assert len(summary["head_bias"]) == 4
 
 
+GATE = {"log2b": -0.5, "skip_flat": True}
+
+
 @pytest.mark.parametrize(
-    "feedback,cand_extra",
+    "feedback,cand_extra,fb_gate",
     [
-        ((), ()),
-        (("hit_local", "arm_hit_local", "armwrong_n"), ()),
-        ((), ("b", "sd")),
-        (("hit_local",), ("sd",)),
+        ((), (), None),
+        (("hit_local", "arm_hit_local", "armwrong_n"), (), None),
+        ((), ("b", "sd"), None),
+        (("hit_local",), ("sd",), None),
+        (("hit_local", "rescue_local", "arm_hit_local"), (), GATE),
     ],
 )
-def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback, cand_extra):
+def test_shared_head_matches_the_fixed_latent_analysis(
+    grids, tmp_path, feedback, cand_extra, fb_gate
+):
     """Per symbol, the DD rate with a head = learned_gate's bits of the same head (E0022),
-    also with causal feedback features (E0026) and per-candidate inputs (E0032)."""
+    also with causal feedback features (E0026), per-candidate inputs (E0032), and a sparse DD
+    whose feedback counts only the searched positions (E0037; the ARM elsewhere)."""
     from types import SimpleNamespace
 
     from overfitted.dd import learned_gate as lg
@@ -295,7 +305,12 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
 
     sizes, x, mu, scale = grids
     model = _save_head(
-        tmp_path / "h.pt", "mixr", randomise=True, feedback=feedback, cand_extra=cand_extra
+        tmp_path / "h.pt",
+        "mixr",
+        randomise=True,
+        feedback=feedback,
+        cand_extra=cand_extra,
+        fb_gate=fb_gate,
     )
     if feedback or cand_extra:  # the feedback / extra candidate columns must matter
         torch.nn.init.normal_(model.net[0].weight, std=0.5)
@@ -303,6 +318,10 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
             torch.load(tmp_path / "h.pt") | {"state_dict": model.state_dict()}, tmp_path / "h.pt"
         )
     cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt")}
+    if fb_gate:
+        with pytest.raises(ValueError):  # the feedback's gate must be the DD's own
+            dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+        cfg = cfg | {"gate_log2b": fb_gate["log2b"], "skip_flat": fb_gate["skip_flat"]}
     dd_patch.CONFIG = cfg
     dd_patch._CACHE.clear()
     dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
@@ -327,6 +346,7 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
         feedback=names,
         feedback_radius=3,
         cand_extra=bool(cand_extra),
+        feedback_gate=fb_gate,
     )
     spec = {"head": "mixr", "kind": "mlp", "hidden": 4, "cands": True}
     if cand_extra:
@@ -334,6 +354,21 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
     sh, _ = lg.head_symbols(s, spec, (*lg.FEATURES_DICT, *names))
     with torch.no_grad():
         want = model.bits(sh)
+    if fb_gate:
+        keep = torch.cat([lg.sparse_keep(gi, fb_gate).flatten() for gi in grid_inputs])
+        assert 0 < int(keep.sum()) < keep.numel()
+        want = torch.where(keep, want, -torch.log2(s.p_arm.clamp_min(2**-16)))
+        # the gated feedback differs from the ungated one
+        s_all = lg.collect(
+            grid_inputs,
+            rule,
+            value="cres",
+            T=1.0,
+            level_by="ds",
+            feedback=names,
+            feedback_radius=3,
+        )
+        assert not torch.allclose(s_all.x, s.x)
     assert torch.allclose(got, want, atol=1e-4)
     if feedback:
         assert dd_patch._ACTIVE.summary()["head_feedback"] == names

@@ -208,6 +208,19 @@ class DDParams(nn.Module):
             raise ValueError(f"{path}: {ck['n_in']} inputs, the DD would give it {n_in}")
         self.head_level_by = hc["level_by"]
         self.head_g0 = float(hc["gamma0"])
+        # feedback of a sparse DD (E0037): only from the positions searched under this gate,
+        # which must be the DD's own gate
+        self.head_fb_gate = ref.get("feedback_gate") if self.head_feedback else None
+        if self.head_fb_gate:
+            g = self.head_fb_gate
+            mine = (cfg.get("gate_log2b"), bool(cfg.get("skip_flat")))
+            theirs = (g.get("log2b"), bool(g.get("skip_flat")))
+            if (
+                mine[1] != theirs[1]
+                or (mine[0] is None) != (theirs[0] is None)
+                or (mine[0] is not None and float(mine[0]) != float(theirs[0]))
+            ):
+                raise ValueError(f"{path}: feedback for the gate {g}, the DD's gate is {mine}")
         adapt = cfg.get("head_adapt", "none")
         if adapt not in ("none", "bias"):
             raise ValueError(f"unknown head_adapt {adapt!r}")
@@ -502,9 +515,11 @@ def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i, scs, valid,
     level = (_DS[i] if d.head_level_by == "ds" else i) / 10
     m, b, c, w = mu.detach(), scale.detach(), centers.detach(), wk.detach()
     feats = gate_features(m, b, c, w, dist, level, d.head_names)
+    keep = _sparse_keep(x, b, i)
     if d.head_feedback:  # from the decoded symbols around (E0026)
         t = torch.round(x.detach())
-        fb = feedback_features(t, m, c, w, d.head_fb_radius, d.head_feedback)
+        searched = keep if d.head_fb_gate else None  # (E0037)
+        fb = feedback_features(t, m, c, w, d.head_fb_radius, d.head_feedback, keep=searched)
         feats = torch.cat([feats, fb])
     extra = []
     for e in d.head_cand_extra:  # as learned_gate.collect(cand_extra=True)
@@ -525,7 +540,6 @@ def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i, scs, valid,
         )
     p_dict = (wk * _laplace_bin(x_dd[None], centers, width[None])).sum(0)
     p = (1 - a) * p_arm + a * p_dict
-    keep = _sparse_keep(x, b, i)
     if keep is not None:
         p = torch.where(keep, p, p_plain)
     return -torch.log2(torch.clamp_min(p, 2**-16))

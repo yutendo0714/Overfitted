@@ -107,6 +107,7 @@ def main() -> None:
                 feedback=list(ref.get("feedback", [])),
                 feedback_radius=int(ref.get("feedback_radius", 8)),
                 cand_extra=bool(ref.get("cand_extra", False)),
+                feedback_gate=ref.get("feedback_gate"),
             )
             key = repr((sorted(dict(ref["rule"]).items()), sorted(how.items())))
             if key not in collected:
