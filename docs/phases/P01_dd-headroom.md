@@ -24,7 +24,22 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 |---|---|---|
 | [E0001](../experiments/E0001_coolchic-kodak-baseline.md) | Cool-chic 5.0.1 で Kodak 24 枚 × 5 λ を符号化 (HOP、10k itr) | 基準線、学習済み状態 |
 | [E0002](../experiments/E0002_coolchic-rate-anatomy.md) | 符号量の内訳と ARM の当てはまり | ボトムアップ |
-| [E0003](../experiments/E0003_dd-headroom-fixed-latent.md) | 固定潜在・学習なしの DD 余地調査 (B0–B6 + 対照 + oracle) | トップダウン、Gate A |
+| [E0003](../experiments/E0003_dd-headroom-fixed-latent.md) | 固定潜在・学習なしの DD 余地調査 (B0–B6 + 対照 + oracle) | トップダウン、Gate A (不合格: 主潜在で約 −0.07%) |
+| [E0004](../experiments/E0004_dd-joint-pilot.md) | DD を入れて最初から学習する小試験 | Q3。未実施 (E0012 の結果で組み替える) |
+| [E0005](../experiments/E0005_learned-probe-fixed-latent.md) | 固定潜在に学習した補正器を当てる上限 | Q1 の強い形。予備のみ (別ブロックに移る改善なし) |
+| [E0006](../experiments/E0006_dd-finetune.md) | 収束済みの状態から DD 込みで fine-tune (j0p との対) | Q3 の入口。w2・s32 とも全状態で j0p に勝つ (float で −0.04〜−0.39 pt) |
+| [E0007](../experiments/E0007_dd-screen-content.md) | 画面コンテンツ | 中止 (自然画像に限る方針) |
+| [E0008](../experiments/E0008_dd-hard-softround.md) | 辞書側を整数で評価する (H-M) | soft と hard の比較 |
+| [E0009](../experiments/E0009_image-selfsim.md) | 画素領域の自己相似度 (g16・l16・d8) | 層別の指標づくり |
+| [E0010](../experiments/E0010_dd-finetune-kodak24.md) | E0006 の手順を Kodak 24 枚に広げ、d8 との相関を見る | H-S3 |
+| [E0011](../experiments/E0011_nlm-postfilter-headroom.md) | 復号画像への NLM 後処理 | ボトムアップ。非局所の余地なし、局所の雑音除去の余地あり |
+| [E0012](../experiments/E0012_dd-finetune-length.md) | fine-tune を 6k・12k itr に延ばす | 共適応が伸びるか (H-L1) |
+| [E0013](../experiments/E0013_dd-highselfsim-large.md) | 自己相似度が極端な大きい画像 (CLIC2020・DIV2K) | H-S5 |
+| [E0014](../experiments/E0014_dd-gated-headroom.md) | 復号側の特徴で α に門をかける | H-G。不支持 (上限でも +0.02 pt) |
+| [E0015](../experiments/E0015_dd-finetune-controls.md) | fine-tune の対照 (ランダム参照、辞書なしの 2 スケール混合) | E0006 の利得の出どころ |
+
+Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
+そこで本フェーズの中で、利得の出どころ (E0015)、画像による違い (E0009・E0010・E0013)、共適応の伸び (E0012) まで調べている。
 
 ## 設計上の決めごと
 
