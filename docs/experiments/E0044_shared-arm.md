@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0044](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0044) |
-| コード | `scripts/arm/shared_arm.py` (branch `phase/P01-dd-headroom`、commit は実行前に記入) |
+| コード | `scripts/arm/shared_arm.py` (branch `phase/P01-dd-headroom`、commit `f785ba7`) |
 | 設定 | [`configs/arm/E0044_shared-arm.yaml`](../../configs/arm/E0044_shared-arm.yaml) |
 | コマンド | `python scripts/arm/shared_arm.py configs/arm/E0044_shared-arm.yaml` (GPU、tmux の `E0044-shared-arm`) |
 | 出力 | `outputs/E0044/fixed-latent/rows.csv` と、学習した共有 ARM (`<model>.pt`) |
