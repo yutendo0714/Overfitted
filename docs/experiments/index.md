@@ -21,4 +21,4 @@
 | [E0012](E0012_dd-finetune-length.md) | 2026-12-22 | P01 | DD の効果は fine-tune を長くすると伸びるか (潜在の再編成の余地): kodim08・kodim01、hardround 6k / 12k itr | planned | - |
 | [E0013](E0013_dd-highselfsim-large.md) | 2026-12-22 | P01 | 細部の自己相似度が極端に高い/低い大きい自然画像 (CLIC2020 pro valid・DIV2K valid) で DD の fine-tune 対: 効果は Kodak の最良を超えるか | planned | - |
 | [E0014](E0014_dd-gated-headroom.md) | 2026-12-22 | P01 | H-G: 候補の一致度・key 距離で α に門をかけた DD 混合の余地 (固定潜在、学習なし) | done | 門は効かない。辞書はどの区間でも弱い第二の候補 (多数派の当たり ≤ 26%、最良 α ≤ 0.19)。上限でも +0.02 pt |
-| [E0015](E0015_dd-finetune-controls.md) | 2026-12-22 | P01 | DD fine-tune の対照: ランダム参照 (rand8) と辞書なしの 2 スケール混合 (self) で、利得の出どころを分ける | planned | - |
+| [E0015](E0015_dd-finetune-controls.md) | 2026-12-22 | P01 | DD fine-tune の対照: ランダム参照 (rand8) と辞書なしの 2 スケール混合 (self) で、利得の出どころを分ける | running | - |

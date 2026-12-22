@@ -5,9 +5,9 @@
 | ID | E0015 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0015](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0015) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `cdefdc2` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0015_dd-finetune-controls.yaml`](../../configs/coolchic/E0015_dd-finetune-controls.yaml) |
 | コマンド | `scripts/tmux/run.sh E0015-finetune python scripts/coolchic/finetune_batch.py configs/coolchic/E0015_dd-finetune-controls.yaml` |
 | 出力 | `outputs/E0015/`、一覧は `outputs/E0015/results.csv` |
