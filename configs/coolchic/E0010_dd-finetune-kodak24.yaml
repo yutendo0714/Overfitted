@@ -1,0 +1,27 @@
+# E0010: H-S3 — does the DD gain track the detail self-similarity of the image (E0009, d8)?
+# The E0006 protocol (same variants, same fine-tune) on the 18 Kodak images E0006 does not cover, at
+# lambda = 1e-3; the analysis joins these with the 6 E0006 images (24 in all).
+# (docs/experiments/E0010_dd-finetune-kodak24.md)
+exp_id: E0010
+image_set: kodak
+images: [kodim02, kodim04, kodim05, kodim06, kodim07, kodim09, kodim10, kodim11, kodim12,
+         kodim14, kodim15, kodim16, kodim17, kodim18, kodim20, kodim21, kodim22, kodim24]
+lmbdas: [0.001]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+variants:
+  - name: j0p        # one seed: the float-level pair noise is ~0.005 pt (E0006, 4 seed pairs)
+    seeds: [0]
+  - name: w2-learn   # identical to E0006
+    dd: {alpha: 0.05, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5,
+         learn: [alpha, gate, gamma], param_scale: 20.0}
+  - name: s32-learn  # identical to E0006
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
+         param_scale: 20.0}
+n_workers: 3
+threads_per_job: 4
+wandb_mode: null
