@@ -6,7 +6,9 @@ gain remains, for which fraction of the symbols (that is, of the DD's decoder co
     python scripts/dd/sparse_dd.py configs/dd/E0034_sparse-dd.yaml [key=value ...]
 
 cfg: exp_id, name, heads (paths of universal_head.py checkpoints), states (patterns of test
-states), device, fractions (kept fractions for the ranked rules), seed.
+states), device, fractions (kept fractions for the ranked rules), seed, and optionally
+b_thresholds: fixed thresholds tau on log2(b) (rule "b>tau": what a decoder would use; the kept
+fraction then differs between images).
 
 Per state and head, the bits saved by the head over the ARM are computed per symbol (main grids,
 the head's own candidates, value, T and feedback, as in universal_head.py). The symbols are then
@@ -132,6 +134,16 @@ def main() -> None:
                     rows.append(
                         base | {"rule": rule, "kept": f, "gain_kept": kept_gain(saved, order, f)}
                     )
+            for tau in c.get("b_thresholds") or []:
+                keep = torch.log2(s.b) > float(tau)
+                rows.append(
+                    base
+                    | {
+                        "rule": f"b>{float(tau):g}",
+                        "kept": float(keep.double().mean()),
+                        "gain_kept": float(saved[keep].sum()) / total,
+                    }
+                )
             f_tz = float((~tz).double().mean())
             rows.append(
                 base
@@ -159,15 +171,16 @@ def main() -> None:
         "kodak6" if s.startswith("kodim") else ("big4" if s in big else "other2") for s in df.stem
     ]
     piv = (
-        df[df.rule != "tmpl"]
+        df[df.rule.isin(["b", "random", "oracle", "tmpl+b"])]
         .groupby(["head", "group", "rule", "kept"])["gain_kept"]
         .mean()
         .unstack("kept")
     )
     with pd.option_context("display.width", 200, "display.max_rows", 200):
         print(piv.round(3).to_string(), flush=True)
+        fixed = df[~df.rule.isin(["b", "random", "oracle", "tmpl+b"])]
         print(
-            df[df.rule == "tmpl"].groupby(["head", "group"])[["kept", "gain_kept"]].mean().round(3),
+            fixed.groupby(["head", "group", "rule"])[["kept", "gain_kept"]].mean().round(3),
             flush=True,
         )
     run.finish({"rows": str(out), "n_states": len(states)})
