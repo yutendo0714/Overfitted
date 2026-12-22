@@ -18,3 +18,4 @@
 | [E0009](E0009_image-selfsim.md) | 2026-12-22 | P01 | 自然画像の非局所自己相似度 (画素領域の因果的最良一致: 全体 g16・細部 d8) による層別の基準づくり | done | 細部の自己相似度 d8 と全体の g16 は別物 (ρ 0.35)。Kodak は d8 の中央値が他と同程度で幅が狭い。CLIC・DIV2K には Kodak を大きく超える画像がある |
 | [E0010](E0010_dd-finetune-kodak24.md) | 2026-12-22 | P01 | H-S3: DD の効果は細部の自己相似度 (E0009 d8) と相関するか — E0006 の手順を Kodak 残り 18 枚 (λ=1e-3) に広げる | planned | - |
 | [E0011](E0011_nlm-postfilter-headroom.md) | 2026-12-22 | P01 | H-N の学習なし上限: Cool-chic の復号画像に非局所平均 (NLM) をかけて PSNR がどれだけ上がるか | planned | - |
+| [E0012](E0012_dd-finetune-length.md) | 2026-12-22 | P01 | DD の効果は fine-tune を長くすると伸びるか (潜在の再編成の余地): kodim08・kodim01、hardround 6k / 12k itr | planned | - |

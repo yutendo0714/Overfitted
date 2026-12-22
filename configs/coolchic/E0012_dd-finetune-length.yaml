@@ -1,0 +1,28 @@
+# E0012: does the DD gain of the E0006 fine-tune grow with the fine-tune length?
+# Same protocol as E0006 (hardround only, cosine lr from 3e-4, all modules, quantize + RDOQ) with
+# 3x and 6x the iterations; the 2000-iteration points are E0006's. Paired per length.
+# (docs/experiments/E0012_dd-finetune-length.md)
+exp_id: E0012
+image_set: kodak
+images: [kodim08, kodim01]
+lmbdas: [0.001]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+lr_hard: 0.0003
+modules: all
+variants:
+  - {name: j0p-6k, n_hard: 6000, seeds: [0]}
+  - name: s32-6k
+    n_hard: 6000
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
+         param_scale: 20.0}
+  - {name: j0p-12k, n_hard: 12000, seeds: [0]}
+  - name: s32-12k
+    n_hard: 12000
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
+         param_scale: 20.0}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
