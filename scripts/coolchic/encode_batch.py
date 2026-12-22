@@ -88,12 +88,18 @@ def build_jobs(cfg) -> list[EncodeJob]:
 
 
 def append_row(path: Path, row: dict) -> None:
-    new = not path.exists()
-    with open(path, "a", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=list(row))
-        if new:
-            w.writeheader()
-        w.writerow(row)
+    """Add a row to a CSV, rewriting it with the union of columns if the schema grew."""
+    rows = list(csv.DictReader(path.open())) if path.exists() else []
+    rows.append({k: "" if v is None else v for k, v in row.items()})
+    keys: list[str] = []
+    for r in rows:
+        keys += [k for k in r if k not in keys]
+    tmp = path.with_suffix(".tmp")
+    with open(tmp, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=keys, restval="")
+        w.writeheader()
+        w.writerows(rows)
+    tmp.replace(path)
 
 
 def log_job(cfg, job: EncodeJob, timing: dict) -> dict:

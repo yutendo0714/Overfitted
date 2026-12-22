@@ -26,6 +26,11 @@ def main() -> None:
     if dd and float(dd.get("alpha", 0)) > 0:
         dd_patch.enable(dd)
         print(f"[cc_encode_dd] Dynamic Dictionary rate enabled: {dd}", flush=True)
+        if dd.get("rule", "window") == "search" or dd.get("no_compile"):
+            import torch
+
+            torch.compile = lambda model=None, *a, **k: model  # search is not compile friendly
+            print("[cc_encode_dd] torch.compile disabled", flush=True)
     else:
         print("[cc_encode_dd] DD disabled (plain Cool-chic)", flush=True)
     sys.argv = [str(COOLCHIC_ROOT / "cc_encode.py"), *argv]
