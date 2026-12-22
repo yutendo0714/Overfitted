@@ -19,3 +19,4 @@
 | [E0010](E0010_dd-finetune-kodak24.md) | 2026-12-22 | P01 | H-S3: DD の効果は細部の自己相似度 (E0009 d8) と相関するか — E0006 の手順を Kodak 残り 18 枚 (λ=1e-3) に広げる | planned | - |
 | [E0011](E0011_nlm-postfilter-headroom.md) | 2026-12-22 | P01 | H-N の学習なし上限: Cool-chic の復号画像に非局所平均 (NLM) をかけて PSNR がどれだけ上がるか | planned | - |
 | [E0012](E0012_dd-finetune-length.md) | 2026-12-22 | P01 | DD の効果は fine-tune を長くすると伸びるか (潜在の再編成の余地): kodim08・kodim01、hardround 6k / 12k itr | planned | - |
+| [E0013](E0013_dd-highselfsim-large.md) | 2026-12-22 | P01 | 細部の自己相似度が極端に高い/低い大きい自然画像 (CLIC2020 pro valid・DIV2K valid) で DD の fine-tune 対: 効果は Kodak の最良を超えるか | planned | - |

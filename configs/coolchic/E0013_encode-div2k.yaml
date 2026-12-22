@@ -1,0 +1,12 @@
+# E0013: Cool-chic baselines (as E0001: hop, 10k itr) of DIV2K valid images chosen by E0009's d8
+# (detail self-similarity): 0828 / 0892 / 0845 high, 0829 low. (docs/experiments/E0013_dd-highselfsim-large.md)
+exp_id: E0013
+image_set: div2k-valid
+images: ["0828", "0892", "0845", "0829"]
+lmbdas: [0.001]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2            # ~5.5 GB of GPU memory per 2.8 Mpx encode
+threads_per_job: 4
+wandb_mode: null

@@ -1,0 +1,24 @@
+# E0013: the E0006 fine-tune pairs (j0p / w2-learn / s32-learn, hardround 2000 itr at lr 3e-4,
+# all modules, quantize + RDOQ) on the E0013 baselines. (docs/experiments/E0013_dd-highselfsim-large.md)
+exp_id: E0013
+image_set: clic2020-pro-valid
+images: [vita-vilcina-3055, casey-fyfe-999]
+lmbdas: [0.001]
+source: "E0013/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+variants:
+  - name: j0p
+    seeds: [0]
+  - name: w2-learn   # identical to E0006
+    dd: {alpha: 0.05, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5,
+         learn: [alpha, gate, gamma], param_scale: 20.0}
+  - name: s32-learn  # identical to E0006
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, learn: [alpha, gate, gamma],
+         param_scale: 20.0}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null

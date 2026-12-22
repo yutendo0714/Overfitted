@@ -1,0 +1,12 @@
+# E0013: Cool-chic baselines of CLIC2020 pro valid images chosen by E0009's d8:
+# vita-vilcina-3055 high, casey-fyfe-999 low. (docs/experiments/E0013_dd-highselfsim-large.md)
+exp_id: E0013
+image_set: clic2020-pro-valid
+images: [vita-vilcina-3055, casey-fyfe-999]
+lmbdas: [0.001]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
