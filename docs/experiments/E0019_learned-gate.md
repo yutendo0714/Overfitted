@@ -7,10 +7,10 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0019](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0019) |
-| コード | commit `-` (branch `-`) |
-| 設定 | [`configs/dd/E0019_learned-gate.yaml`](../../configs/dd/E0019_learned-gate.yaml) |
-| コマンド | `python scripts/dd/learned_gate.py configs/dd/E0019_learned-gate.yaml` (tmux の `E0019-gate`。再実行すると終わった状態は飛ばす) |
-| 出力 | `outputs/E0019/fixed-latent/rows.csv` (状態ごとに `parts/`) |
+| コード | commit `29ee990` (branch `phase/P01-dd-headroom`)。特徴量の削減は `e8aebc9` |
+| 設定 | [`configs/dd/E0019_learned-gate.yaml`](../../configs/dd/E0019_learned-gate.yaml)、特徴量の削減は [`configs/dd/E0019_learned-gate-ablation.yaml`](../../configs/dd/E0019_learned-gate-ablation.yaml) |
+| コマンド | `python scripts/dd/learned_gate.py configs/dd/E0019_learned-gate.yaml` (tmux の `E0019-gate`)、同 `E0019_learned-gate-ablation.yaml` (`E0019-ablation`)。再実行すると終わった状態は飛ばす |
+| 出力 | `outputs/E0019/{fixed-latent,feature-ablation}/rows.csv` (状態ごとに `parts/`) |
 
 ## 目的・仮説
 
@@ -60,6 +60,15 @@ E0018 で、固定潜在での DD の利得を記号の種類ごとに分けた 
   事前の試行 (kodim08): mlp8 は 400 step で −0.69%、1200 step で −0.76% とまだ下がる。linear は 400 step で収束していた。
   画像ごとに学習して同じ画像で評価する (OIC と同じ。パラメータのビットを払う)。
 - コスト: 10 bit/パラメータ (E0006 で DD のパラメータ 30 個に約 300 bit を見込んだのと同じ)。
+- 特徴量の削減 (s32、線形の門、`feature-ablation`。18:10 に追加):
+  - kodim08 などの線形の門の重みでは、log2 b (正)、key の距離 (負)、候補の広がり (負) が大きかった。
+  - log2 b と格子の段は、fine-tune 用の DD (dd_patch) の門 (格子ごとの α と log2 b の傾き) がすでに見ている。
+    そこで、新しい特徴量の上乗せ分を分ける。
+  - 門の種類:
+    - lin-arm: log2 b、μ の小数部、段。
+    - lin-arm-dist: lin-arm に key の距離を足す。
+    - lin-arm-cand: lin-arm に候補の統計 (広がり、一致度、ARM と同じか、差、平均) を足す。
+    - lin-all: 全部。
 - 指標: 主潜在のビットの ARM のみからの変化 [%]。正味 (コスト込み、`d_net_pct`) とコストなし (`d_pct`)。
   主に見るのは、同じ refs での mlp8 − single と、その refs 間の差。
 
