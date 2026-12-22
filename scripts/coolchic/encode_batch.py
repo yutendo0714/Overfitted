@@ -13,9 +13,12 @@ so a stopped batch can be restarted with the same command.
 import argparse
 import concurrent.futures as cf
 import csv
+import json
 import signal
 import time
 from pathlib import Path
+
+from omegaconf import OmegaConf
 
 from overfitted.config import load_config
 from overfitted.coolchic.encode import (
@@ -36,25 +39,48 @@ def lmbda_tag(lmbda: float) -> str:
     return f"lmbda-{lmbda:g}"
 
 
+def variants(cfg) -> list[tuple[str | None, dict | None]]:
+    """(name, dd config) pairs; a config without `variants` is a single plain variant."""
+    if not cfg.get("variants"):
+        return [(None, None)]
+    out = []
+    for v in cfg.variants:
+        dd = OmegaConf.to_container(v.dd, resolve=True) if v.get("dd") else None
+        out.append((str(v.name), dd))
+    return out
+
+
+def job_tag(job: EncodeJob, cfg) -> str:
+    """Path of the job relative to outputs/<exp_id>/: <set>/<stem>[/<variant>/rep<k>]/lmbda-<l>."""
+    return str(job.workdir.relative_to(OUTPUT_ROOT / cfg.exp_id))
+
+
 def build_jobs(cfg) -> list[EncodeJob]:
     paths = list_images(cfg.image_set)
     by_stem = {p.stem: p for p in paths}
     stems = list(cfg.images) if cfg.get("images") else [p.stem for p in paths]
+    repeats = int(cfg.get("repeats") or 1)
     jobs = []
     # image-major order: the first images get all their lambdas first (dev subset first)
-    for stem in stems:
-        for lmbda in cfg.lmbdas:
-            workdir = OUTPUT_ROOT / cfg.exp_id / cfg.image_set / stem / lmbda_tag(lmbda)
-            jobs.append(
-                EncodeJob(
-                    image=by_stem[stem],
-                    lmbda=float(lmbda),
-                    workdir=workdir,
-                    dec_cfg=cfg.dec_cfg,
-                    n_itr=int(cfg.n_itr),
-                    extra_args=list(cfg.get("extra_args") or []),
-                )
-            )
+    for rep in range(repeats):
+        for stem in stems:
+            for vname, dd in variants(cfg):
+                for lmbda in cfg.lmbdas:
+                    workdir = OUTPUT_ROOT / cfg.exp_id / cfg.image_set / stem
+                    if vname is not None:
+                        workdir = workdir / vname / f"rep{rep}"
+                    workdir = workdir / lmbda_tag(lmbda)
+                    jobs.append(
+                        EncodeJob(
+                            image=by_stem[stem],
+                            lmbda=float(lmbda),
+                            workdir=workdir,
+                            dec_cfg=cfg.dec_cfg,
+                            n_itr=int(cfg.n_itr),
+                            extra_args=list(cfg.get("extra_args") or []),
+                            dd=dd,
+                        )
+                    )
     return jobs
 
 
@@ -69,11 +95,21 @@ def append_row(path: Path, row: dict) -> None:
 
 def log_job(cfg, job: EncodeJob, timing: dict) -> dict:
     stem = job.image.stem
-    name = f"{cfg.image_set}/{stem}/{lmbda_tag(job.lmbda)}"
+    name = job_tag(job, cfg)
     curve = parse_training_log(job.log_path)
     write_csv(job.workdir / "train_curve.csv", curve)
     res = read_results(job)
-    res.update({"image_set": cfg.image_set, "stem": stem, **timing})
+    parts = name.split("/")
+    res.update(
+        {
+            "image_set": cfg.image_set,
+            "stem": stem,
+            "variant": parts[2] if len(parts) == 5 else "",
+            "rep": parts[3] if len(parts) == 5 else "",
+            "dd": json.dumps(job.dd, sort_keys=True) if job.dd else "",
+            **timing,
+        }
+    )
     run = start_run(
         cfg.exp_id,
         name,
@@ -128,7 +164,7 @@ def main() -> None:
             if timing["returncode"] is None:  # skipped after a stop request
                 continue
             n_done += 1
-            tag = f"[{n_done}/{len(todo)}] {job.image.stem} {lmbda_tag(job.lmbda)}"
+            tag = f"[{n_done}/{len(todo)}] {job_tag(job, cfg)}"
             if timing["returncode"] != 0 or not job.is_done():
                 print(f"{tag} FAILED rc={timing['returncode']} log={job.log_path}", flush=True)
                 continue

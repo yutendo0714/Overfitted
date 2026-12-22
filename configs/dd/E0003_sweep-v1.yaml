@@ -1,0 +1,36 @@
+# E0003 sweep v1: training-free DD headroom on fixed Cool-chic latents
+# (docs/experiments/E0003_dd-headroom-fixed-latent.md, src/overfitted/dd/headroom.py)
+exp_id: E0003
+name: sweep-v1
+states:                       # cc_encode.py workdirs (glob, relative to the project root)
+  - outputs/E0001/kodak/kodim01/lmbda-*
+  - outputs/E0001/kodak/kodim03/lmbda-*
+  - outputs/E0001/kodak/kodim08/lmbda-*
+  - outputs/E0001/kodak/kodim13/lmbda-*
+  - outputs/E0001/kodak/kodim19/lmbda-*
+  - outputs/E0001/kodak/kodim23/lmbda-*
+arm: float                    # float (encoder estimate) | fp (bitstream-exact)
+seed: 0
+alphas: [0.01, 0.03, 0.1, 0.2, 0.3, 0.5]
+rules:
+  - {name: win1, kind: window, radius: 1}          # 4 nearest causal neighbours
+  - {name: win2, kind: window, radius: 2}          # 12
+  - {name: win4, kind: window, radius: 4}          # 40
+  - {name: win8, kind: window, radius: 8}          # 144
+  - {name: rand8-r8, kind: random, radius: 8, k: 8}
+  - {name: rand8-r32, kind: random, radius: 32, k: 8}
+  - {name: coarse-r16-k8, kind: search, key: coarse, radius: 16, k: 8}
+  - {name: coarse-r32-k8, kind: search, key: coarse, radius: 32, k: 8}
+  - {name: tmpl-r32-k8, kind: search, key: tmpl, radius: 32, k: 8}
+  - {name: coarse+tmpl-r32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}
+  - {name: armp-r32-k8, kind: search, key: armp, radius: 32, k: 8}
+values: [raw, cres, nres]
+weights:
+  - {name: uniform}
+  - {name: exp, T: [1.0, 4.0]}
+widths:
+  - {name: rel, gamma: [0.25, 0.5, 1.0, 2.0]}
+  - {name: abs, s: [0.05, 0.3]}
+controls:
+  arm_tail: [2.0, 4.0, 8.0]
+  arm_scale: [0.8, 0.9, 1.1, 1.25]

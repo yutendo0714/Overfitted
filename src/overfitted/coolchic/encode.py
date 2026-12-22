@@ -5,6 +5,7 @@ One `EncodeJob` = one image at one lambda. Its workdir receives everything cc_en
 """
 
 import csv
+import json
 import os
 import re
 import subprocess
@@ -14,7 +15,10 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from ..paths import PROJECT_ROOT
 from . import COOLCHIC_ROOT
+
+DD_ENTRY = PROJECT_ROOT / "scripts" / "coolchic" / "cc_encode_dd.py"
 
 FRAME_PREFIX = "0000-"  # single intra frame: display order 0
 
@@ -27,6 +31,7 @@ class EncodeJob:
     dec_cfg: str = "cfg/dec/intra/hop.cfg"  # relative to COOLCHIC_ROOT
     n_itr: int = 10000
     extra_args: list[str] = field(default_factory=list)
+    dd: dict | None = None  # Dynamic Dictionary rate (scripts/coolchic/cc_encode_dd.py)
 
     @property
     def bitstream(self) -> Path:
@@ -44,9 +49,13 @@ class EncodeJob:
         return (self.workdir / f"{FRAME_PREFIX}results_decoder.tsv").is_file()
 
     def command(self) -> list[str]:
+        if self.dd is None:
+            entry = ["cc_encode.py"]
+        else:
+            entry = [str(DD_ENTRY), "--dd", json.dumps(self.dd, sort_keys=True)]
         return [
             sys.executable,
-            "cc_encode.py",
+            *entry,
             "-i",
             str(self.image),
             "-o",

@@ -1,0 +1,5 @@
+# E0002: rate anatomy and ARM fit of Cool-chic 5.0.1 (docs/experiments/E0002_coolchic-rate-anatomy.md)
+exp_id: E0002
+name: kodak-all
+states:
+  - outputs/E0001/kodak/*/lmbda-*
