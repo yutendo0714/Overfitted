@@ -56,6 +56,7 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--no_compile", action="store_true")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--device", default="cuda:0", help="cpu: small checks while the GPU is busy")
     return p.parse_args()
 
 
@@ -132,7 +133,7 @@ def main() -> None:
     from coolchic.training.train import train
     from coolchic.utils.codingstructure import CodingStructure
 
-    device = "cuda:0"
+    device = args.device
     torch.set_float32_matmul_precision("high")
     cs = CodingStructure(
         n_frames=1, intra_pos=[0], p_pos=[], seq_name=args.image.stem, frame_offset=0

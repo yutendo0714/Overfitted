@@ -136,7 +136,11 @@ class DDParams(nn.Module):
         if self.learn or self.feat_names:
             raise ValueError("a shared head replaces learn / gate_features: use head_adapt")
         path = Path(cfg["head"])
-        ck = torch.load(path if path.is_absolute() else PROJECT_ROOT / path, weights_only=False)
+        ck = torch.load(
+            path if path.is_absolute() else PROJECT_ROOT / path,
+            map_location="cpu",
+            weights_only=False,
+        )
         spec, ref, hc = ck["spec"], ck["ref"], ck["cfg"]
         kind = spec.get("head", "mix")
         if kind not in ("mix", "mixr") or ref["rule"] is None:
