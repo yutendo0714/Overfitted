@@ -1,0 +1,17 @@
+# E0037: the causal feedback (E0026) for a sparse DD. The dictionary's local hit rates are counted
+# only on the positions the gate keeps (log2 b > -3, template not all zero: where a sparse decoder
+# searches), so the decoder can compute them; the head is trained on the kept symbols (E0036).
+# s8-tmpl candidates, mixr-fc8 / mixr-fc32, E0026's 18 Kodak training states; run with seed=0 / 1
+# / 2. Evaluated under the gate with scripts/dd/sparse_dd.py (E0037_sparse-feedback-eval.yaml).
+# (docs/experiments/E0037_sparse-feedback.md, scripts/dd/universal_head.py)
+_base_: E0036_gated-head.yaml
+exp_id: E0037
+name: sparse-fb
+device: cuda
+refs:
+  - {name: s8-tmpl-fbg, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8,
+     feedback_gate: {log2b: -3.0, skip_flat: true}}
+heads:
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s8-tmpl-fbg]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, refs: [s8-tmpl-fbg]}
