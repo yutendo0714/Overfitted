@@ -5,9 +5,9 @@
 | ID | E0012 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0012](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0012) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `50c47c0` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0012_dd-finetune-length.yaml`](../../configs/coolchic/E0012_dd-finetune-length.yaml) |
 | コマンド | `scripts/tmux/run.sh E0012-finetune python scripts/coolchic/finetune_batch.py configs/coolchic/E0012_dd-finetune-length.yaml` |
 | 出力 | `outputs/E0012/`、一覧は `outputs/E0012/results.csv` |

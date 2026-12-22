@@ -5,9 +5,9 @@
 | ID | E0013 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0013](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0013) |
-| コード | commit `-` (branch `-`) |
+| コード | encode は commit `4faed19`、fine-tune は `a206031` 以降 (self-learn の追加後) (branch `phase/P01-dd-headroom`) |
 | 設定 | `configs/coolchic/E0013_{encode,finetune}-{div2k,clic}.yaml` |
 | コマンド | tmux `E0013-queue`: `encode_batch.py` (div2k → clic) → `finetune_batch.py` (div2k → clic)。GPU を空けてから単独で回す |
 | 出力 | `outputs/E0013/<set>/<stem>/lmbda-0.001/` (ベースライン)、`outputs/E0013/<set>/<stem>/<variant>/seed0/lmbda-0.001/` (fine-tune)、`outputs/E0013/results.csv` |
