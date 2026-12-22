@@ -64,3 +64,27 @@ def test_frozen_parameters_are_buffers(grids):
     prm = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
     assert [n for n, _ in prm.named_parameters()] == ["alpha_logit"]
     assert "log_gamma" in prm.state_dict()
+
+
+@pytest.mark.parametrize("rule", ["window", "search"])
+def test_hard_dictionary(grids, rule):
+    """hard: same rate on integer latents; on soft latents the dictionary sees rounded values."""
+    sizes, x, mu, scale = grids
+    cfg = CFG | {"rule": rule, "k": 4, "key": "tmpl", "refresh": 1}
+    dd_patch.CONFIG = cfg
+    dd_patch._ACTIVE = None
+    dd_patch._CACHE.clear()
+    soft = dd_patch.dd_compute_rate(x, mu, scale)
+    dd_patch.CONFIG = cfg | {"hard": True}
+    dd_patch._CACHE.clear()
+    hard = dd_patch.dd_compute_rate(x, mu, scale)
+    assert torch.allclose(soft, hard)  # x is integer-valued in the fixture
+    xs = (x + 0.3 * torch.rand_like(x) - 0.15).requires_grad_(True)
+    dd_patch._CACHE.clear()
+    r_hard = dd_patch.dd_compute_rate(xs, mu, scale)
+    dd_patch.CONFIG = cfg
+    dd_patch._CACHE.clear()
+    r_soft = dd_patch.dd_compute_rate(xs, mu, scale)
+    assert not torch.allclose(r_hard, r_soft)
+    r_hard.sum().backward()
+    assert xs.grad is not None and torch.isfinite(xs.grad).all() and xs.grad.abs().sum() > 0

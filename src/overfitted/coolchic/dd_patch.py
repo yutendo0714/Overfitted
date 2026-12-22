@@ -21,6 +21,14 @@ scale = gamma * b of the coded symbol), grids ("all" or list of Cool-chic grid i
 Only the rate model changes: the bitstream written by cc_encode.py stays ARM-only, so its file
 size is the ARM rate of the DD-trained latents; the encoder TSV reports the DD (ideal) rate.
 
+Hard dictionary (hypothesis H-M, cfg["hard"] = true): during Cool-chic's softround phase the
+coded value and its neighbours are soft-rounded and noisy, which blurs their integer differences
+and makes "copy a neighbour" look more likely than it is for the integer symbols the decoder
+sees (a learnable alpha grows under softround and shrinks under hardround, E0006). With hard,
+the dictionary part (the coded value and the candidate values) uses straight-through hard
+rounding: round() in the forward pass, identity in the backward pass. The ARM part keeps
+Cool-chic's soft value; the search key always uses hard-rounded latents.
+
 Learnable mixture (hypothesis H-D): cfg["learn"] lists which of
     alpha    per-grid mixture weight        alpha_i = sigmoid(logit(alpha0) + a_i [+ s_i log2 b])
     gate     per-grid slope s_i of the mixture weight in log2 of the ARM scale b
@@ -140,6 +148,11 @@ def _weights(base_logw: Tensor | None, valid: Tensor, i: int) -> Tensor:
     return wk / wk.sum(0).clamp_min(1e-12)
 
 
+def _ste_round(x: Tensor) -> Tensor:
+    """round(x) in the forward pass, identity gradient."""
+    return x + (torch.round(x) - x).detach()
+
+
 def _laplace_bin(t, mu, scale):
     def cdf(x):
         s = x - mu
@@ -163,7 +176,8 @@ def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict, i: int) -> Tenso
         return -torch.log2(torch.clamp_min(p_arm, 2**-16))
     r = int(cfg["radius"])
     valid = _shifts(torch.ones_like(x), offsets, r)  # 1 inside, 0 outside
-    vals = _shifts(x, offsets, r)
+    x_dd = _ste_round(x) if cfg.get("hard") else x  # value seen by the dictionary part
+    vals = _shifts(x_dd, offsets, r)
     value = cfg.get("value", "raw")
     if value == "raw":
         centers = vals
@@ -190,7 +204,7 @@ def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict, i: int) -> Tenso
             d = torch.tensor([math.hypot(dy, dx) for dy, dx in offsets], device=x.device)
             base = (-d / float(cfg["T"])).view(-1, 1, 1)
         wk = _weights(base, valid, i)
-    p_dict = (wk * _laplace_bin(x[None], centers, _gamma(i) * scale[None])).sum(0)
+    p_dict = (wk * _laplace_bin(x_dd[None], centers, _gamma(i) * scale[None])).sum(0)
     a = torch.where(has, _alpha(i, scale) * torch.ones_like(x), torch.zeros_like(x))
     p = (1 - a) * p_arm + a * p_dict
     return -torch.log2(torch.clamp_min(p, 2**-16))
@@ -256,10 +270,12 @@ def _search_candidates(xi: Tensor, mi: Tensor, si: Tensor, i: int, grids_r: list
     def take(v):
         return F.pad(v[None, None], (r, r, r, r))[0, 0].flatten()[q]
 
-    return take(xi), take(mi), take(si), valid.float(), dist
+    x_dd = _ste_round(xi) if CONFIG.get("hard") else xi
+    return take(x_dd), take(mi), take(si), valid.float(), dist
 
 
 def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
+    x_dd = _ste_round(x) if cfg.get("hard") else x  # value seen by the dictionary part
     value = cfg.get("value", "raw")
     if value == "raw":
         centers = vals
@@ -279,7 +295,7 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
     else:
         base = -dist / float(cfg["T"]) if cfg.get("weight", "uniform") == "exp" else None
         wk = _weights(base, valid, i)
-    p_dict = (wk * _laplace_bin(x[None], centers, _gamma(i) * scale[None])).sum(0)
+    p_dict = (wk * _laplace_bin(x_dd[None], centers, _gamma(i) * scale[None])).sum(0)
     a = torch.where(has, _alpha(i, scale) * torch.ones_like(x), torch.zeros_like(x))
     p = (1 - a) * p_arm + a * p_dict
     return -torch.log2(torch.clamp_min(p, 2**-16))
