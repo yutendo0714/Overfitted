@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import torch
 from torch import Tensor, nn
 
+from .causal import causal_offsets
 from .headroom import GridInputs, centers, gather_candidates
 from .mixture import P_MIN, laplace_bin, normalize
 
@@ -104,6 +105,10 @@ class Symbols:
     has: Tensor
     x: Tensor  # [N, F] features
     img: Tensor | None = None  # [N] index of the symbol's image in a pool (image codes, E0029)
+    # per candidate [K, N] (E0032): log2 of its own ARM width relative to the symbol's (clipped
+    # to +-4, / 4) and log1p of its spatial distance / 4 (zero where there is no candidate)
+    cb: Tensor | None = None
+    csd: Tensor | None = None
 
     @property
     def n(self) -> int:
@@ -185,10 +190,14 @@ def collect(
     level_by: str = "index",
     feedback: list[str] | None = None,
     feedback_radius: int = 8,
+    cand_extra: bool = False,
 ) -> Symbols:
     """Symbols of `grids` with their candidates under `rule` (None: self, no dictionary).
-    feedback: names of causal feedback features (FEEDBACK) appended to x (E0026)."""
-    parts = []
+    feedback: names of causal feedback features (FEEDBACK) appended to x (E0026);
+    cand_extra: also the candidates' own ARM widths and spatial distances (Symbols.cb / csd)."""
+    if cand_extra and (rule is None or rule["kind"] == "hash"):
+        raise ValueError("cand_extra: for the search / random / window rules")
+    parts, extras = [], []
     for gi in grids:
         if rule is None:
             ctr, w, dist = gi.mu[None], torch.ones_like(gi.mu)[None], None
@@ -200,13 +209,25 @@ def collect(
                 ctr = gi.mu[None]
                 w = torch.zeros_like(gi.mu)[None]
                 dist = torch.zeros_like(gi.mu)[None]
+                cb = csd = torch.zeros_like(gi.mu)[None]
             else:
                 ctr = centers(gi, c, value)
                 w, _ = normalize(torch.exp(-c.dist / T), c.valid)
                 dist = c.dist
+                if cand_extra:
+                    on = c.valid.to(gi.mu.dtype)
+                    rel = torch.log2(c.vals["b"].clamp_min(1e-6) / gi.b[None])
+                    cb = rel.clamp(-4, 4) / 4 * on
+                    offs = causal_offsets(gi.shape[1], int(rule["radius"]))
+                    d_sp = torch.tensor(
+                        [math.hypot(dy, dx) for dy, dx in offs], device=gi.mu.device
+                    )
+                    csd = torch.log1p(d_sp[c.off_idx.clamp_min(0)]) / 4 * on
             has = w.sum(0) > 0
             x = features(gi, ctr, w, dist, level_by)
             del c
+            if cand_extra:
+                extras.append((cb.flatten(1), csd.flatten(1)))
         if feedback:
             dict_part = None if rule is None else (ctr, w)
             fb = feedback_features(
@@ -228,6 +249,8 @@ def collect(
         w=torch.cat([pad(p[5]) for p in parts], 1),
         has=torch.cat([p[6] for p in parts]),
         x=torch.cat([p[7] for p in parts]),
+        cb=torch.cat([pad(e[0]) for e in extras], 1) if cand_extra else None,
+        csd=torch.cat([pad(e[1]) for e in extras], 1) if cand_extra else None,
     )
 
 
@@ -378,11 +401,23 @@ class ParamHead(nn.Module):
         return sum(q.numel() for q in self.parameters())
 
 
-def candidate_inputs(s: Symbols) -> Tensor:
-    """[N, 2K]: the candidate centres relative to the ARM, (c_k - mu) / b (clipped to +-8, / 4),
-    and their weights w_k: what the dictionary reads, for a model that is not a mixture."""
+CAND_EXTRA = ("b", "sd")
+
+
+def candidate_inputs(s: Symbols, extra=()) -> Tensor:
+    """[N, 2K (+ K per extra)]: the candidate centres relative to the ARM, (c_k - mu) / b
+    (clipped to +-8, / 4), and their weights w_k: what the dictionary reads, for a model that is
+    not a mixture. extra (E0032): "b" each candidate's own ARM width, "sd" its spatial distance."""
     off = ((s.centres - s.mu[None]) / s.b[None]).clamp(-8, 8) / 4 * (s.w > 0)
-    return torch.cat([off, s.w]).T
+    parts = [off, s.w]
+    for e in extra:
+        if e not in CAND_EXTRA:
+            raise ValueError(f"unknown candidate input {e!r}")
+        v = s.cb if e == "b" else s.csd
+        if v is None:
+            raise ValueError(f"the symbols were collected without the candidates' {e!r}")
+        parts.append(v)
+    return torch.cat(parts).T
 
 
 def with_inputs(s: Symbols, x: Tensor) -> Symbols:
@@ -395,7 +430,9 @@ def head_symbols(s: Symbols, spec: dict, all_names) -> tuple[Symbols, list[str]]
     names = [n for n in all_names if n in spec.get("features", all_names)]
     x = s.x[:, [list(all_names).index(n) for n in names]]
     if spec.get("cands"):
-        x = torch.cat([x, candidate_inputs(s)], 1)
+        x = torch.cat([x, candidate_inputs(s, spec.get("cand_extra", ()))], 1)
+    elif spec.get("cand_extra"):
+        raise ValueError("cand_extra goes with cands")
     return with_inputs(s, x), names
 
 
@@ -527,6 +564,8 @@ def select(s: Symbols, idx: Tensor) -> Symbols:
         has=s.has[idx],
         x=s.x[idx],
         img=None if s.img is None else s.img[idx],
+        cb=None if s.cb is None else s.cb[:, idx],
+        csd=None if s.csd is None else s.csd[:, idx],
     )
 
 
@@ -571,4 +610,12 @@ def concat(parts: list[Symbols]) -> Symbols:
         has=torch.cat([p.has for p in parts]),
         x=torch.cat([p.x for p in parts]),
         img=torch.cat([p.img for p in parts]) if all(p.img is not None for p in parts) else None,
+        cb=torch.cat([pad(p.cb) for p in parts], 1)
+        if all(p.cb is not None for p in parts)
+        else None,
+        csd=(
+            torch.cat([pad(p.csd) for p in parts], 1)
+            if all(p.csd is not None for p in parts)
+            else None
+        ),
     )

@@ -74,6 +74,7 @@ def collect(grids, ref: dict, cfg: dict) -> lg.Symbols:
         level_by=cfg["level_by"],
         feedback=list(ref.get("feedback", [])),
         feedback_radius=int(ref.get("feedback_radius", 8)),
+        cand_extra=bool(ref.get("cand_extra", False)),  # heads' spec "cand_extra" (E0032)
     )
 
 

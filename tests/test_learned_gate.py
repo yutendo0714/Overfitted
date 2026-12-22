@@ -1,5 +1,6 @@
 """learned_gate: well-formed features, a constant gate is the fixed mixture, fitting helps."""
 
+import math
 from types import SimpleNamespace
 
 import pytest
@@ -255,3 +256,41 @@ def test_image_codes(grids):
         lg.adapt_params(plain, "code")
     with pytest.raises(ValueError):
         lg.make_head({"head": "param1", "kind": "mlp", "z_dim": 2}, 4)
+
+
+def test_candidate_extras(grids):
+    """Per candidate (E0032): its own ARM width relative to the symbol's and its spatial
+    distance, checked against the window rule's offsets; kept through select / concat."""
+    from overfitted.dd.causal import causal_offsets
+
+    s = lg.collect(grids, RULE, value="raw", T=1.0, cand_extra=True)
+    plain = lg.collect(grids, RULE, value="raw", T=1.0)
+    assert plain.cb is None and torch.equal(s.x, plain.x) and torch.equal(s.w, plain.w)
+    assert s.cb.shape == s.csd.shape == s.centres.shape
+    gi = grids[0]
+    h, w = gi.t.shape
+    offs = causal_offsets(w, 1)  # the window rule: every causal offset, in this order
+    for y, x in ((0, 3), (5, 7), (15, 19)):
+        i = y * w + x
+        for k, (dy, dx) in enumerate(offs):
+            yy, xx = y + dy, x + dx
+            if not (0 <= yy < h and 0 <= xx < w):
+                assert s.cb[k, i] == 0 and s.csd[k, i] == 0 and s.w[k, i] == 0
+                continue
+            rel = torch.log2(gi.b[yy, xx] / gi.b[y, x]).clamp(-4, 4) / 4
+            assert float(s.cb[k, i]) == pytest.approx(float(rel), abs=1e-6)
+            sd = math.log1p(math.hypot(dy, dx)) / 4
+            assert float(s.csd[k, i]) == pytest.approx(sd, abs=1e-6)
+    spec = {"head": "mixr", "kind": "mlp", "hidden": 4, "cands": True, "cand_extra": ["b", "sd"]}
+    sh, _ = lg.head_symbols(s, spec, lg.FEATURES_DICT)
+    k = s.centres.shape[0]
+    assert sh.x.shape[1] == len(lg.FEATURES_DICT) + 4 * k
+    assert torch.equal(sh.x[:, -k:], s.csd.T) and torch.equal(sh.x[:, -2 * k : -k], s.cb.T)
+    sub = lg.select(s, torch.tensor([1, 5]))
+    assert torch.equal(sub.cb, s.cb[:, [1, 5]]) and torch.equal(sub.csd, s.csd[:, [1, 5]])
+    both = lg.concat([s, s])
+    assert both.cb.shape == (k, 2 * s.n)
+    with pytest.raises(ValueError):  # not collected
+        lg.head_symbols(plain, spec, lg.FEATURES_DICT)
+    with pytest.raises(ValueError):
+        lg.collect(grids, None, cand_extra=True)
