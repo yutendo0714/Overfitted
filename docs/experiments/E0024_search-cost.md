@@ -5,9 +5,9 @@
 | ID | E0024 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0024](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0024) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `a38bf74` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/dd/E0024_search-cost.yaml`](../../configs/dd/E0024_search-cost.yaml) |
 | コマンド | `python scripts/dd/universal_head.py configs/dd/E0024_search-cost.yaml` (tmux の `E0024-search-cost`) |
 | 出力 | `outputs/E0024/search-cost/rows.csv` |
