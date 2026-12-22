@@ -1,0 +1,52 @@
+# E0042: a shared post-filter (small residual CNN, nothing sent) on Cool-chic's decoded images
+# (HOP, 10k itr, lambda 1e-3), trained on Kodak's 18 training images and E0030's 64 corpus images,
+# tested on Kodak dev6 and E0013's large 6; per-image oracles (each filter fitted on the test
+# image itself) as the upper bound of a filter of that size. (docs/experiments/E0042_shared-postfilter.md,
+# scripts/postfilter/shared_filter.py)
+exp_id: E0042
+name: shared
+seed: 0
+threads: 8
+train:
+  - set: kodak
+    states:
+      - outputs/E0001/kodak/kodim02/lmbda-0.001
+      - outputs/E0001/kodak/kodim04/lmbda-0.001
+      - outputs/E0001/kodak/kodim05/lmbda-0.001
+      - outputs/E0001/kodak/kodim06/lmbda-0.001
+      - outputs/E0001/kodak/kodim07/lmbda-0.001
+      - outputs/E0001/kodak/kodim09/lmbda-0.001
+      - outputs/E0001/kodak/kodim10/lmbda-0.001
+      - outputs/E0001/kodak/kodim11/lmbda-0.001
+      - outputs/E0001/kodak/kodim12/lmbda-0.001
+      - outputs/E0001/kodak/kodim14/lmbda-0.001
+      - outputs/E0001/kodak/kodim15/lmbda-0.001
+      - outputs/E0001/kodak/kodim16/lmbda-0.001
+      - outputs/E0001/kodak/kodim17/lmbda-0.001
+      - outputs/E0001/kodak/kodim18/lmbda-0.001
+      - outputs/E0001/kodak/kodim20/lmbda-0.001
+      - outputs/E0001/kodak/kodim21/lmbda-0.001
+      - outputs/E0001/kodak/kodim22/lmbda-0.001
+      - outputs/E0001/kodak/kodim24/lmbda-0.001
+  - {set: ovf-train-768, states: outputs/E0030/ovf-train-768/*/lmbda-0.001}
+test:
+  - set: kodak
+    states:
+      - outputs/E0001/kodak/kodim01/lmbda-0.001
+      - outputs/E0001/kodak/kodim03/lmbda-0.001
+      - outputs/E0001/kodak/kodim08/lmbda-0.001
+      - outputs/E0001/kodak/kodim13/lmbda-0.001
+      - outputs/E0001/kodak/kodim19/lmbda-0.001
+      - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - {set: div2k-valid, states: outputs/E0013/div2k-valid/*/lmbda-0.001}
+  - {set: clic2020-pro-valid, states: outputs/E0013/clic2020-pro-valid/*/lmbda-0.001}
+filters:
+  - {name: f8, hidden: [8], k: 3}            # 432 MAC/px
+  - {name: f16x2, hidden: [16, 16], k: 3}    # 3,168 MAC/px
+  - {name: f32x3, hidden: [32, 32, 32], k: 3}  # 20,160 MAC/px: how far a big shared filter goes
+steps: 3000
+batch: 16
+patch: 96
+lr: 0.001
+oracle: [f8, f16x2]
+oracle_steps: 1500
