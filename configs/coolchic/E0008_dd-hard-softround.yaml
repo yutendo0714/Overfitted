@@ -1,0 +1,33 @@
+# E0008: hypothesis H-M — does the DD help once its rate is measured on integer symbols during
+# softround training? Paired fine-tunes of converged E0001 encodings (Kodak dev, lambda 1e-3)
+# with a softround phase that lets the latents move (temperature 0.08 and noise 0.15 fixed, the
+# end values of Cool-chic's main phase; lr 1e-3; the phase keeps its own best state), then
+# 300 hardround iterations. Compared on the float networks first (see summarize_finetune.py).
+exp_id: E0008
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001]
+source: "E0001/{set}/{stem}/{lmbda_tag}"
+n_soft: 1500
+n_hard: 300
+lr: 0.001
+lr_hard: 0.0001
+sr_temp: [0.08, 0.08]
+noise: [0.15, 0.15]
+modules: all
+variants:
+  - name: j0p        # J0+ with the same schedule, plain ARM; two seeds = noise of the pair
+    seeds: [0, 1]
+  - name: w2-soft    # window DD, learnable, dictionary on Cool-chic's soft values (as before)
+    dd: {alpha: 0.05, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5,
+         learn: [alpha, gate, gamma], param_scale: 10.0}
+  - name: w2-hard    # the same with the dictionary on straight-through rounded values
+    dd: {alpha: 0.05, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5, hard: true,
+         learn: [alpha, gate, gamma], param_scale: 10.0}
+  - name: s32-hard   # non-local search DD, dictionary on rounded values
+    dd: {alpha: 0.05, rule: search, key: coarse+tmpl, radius: 32, k: 8, refresh: 200,
+         value: raw, weight: exp, T: 1.0, gamma: 0.5, hard: true,
+         learn: [alpha, gate, gamma], param_scale: 10.0}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null

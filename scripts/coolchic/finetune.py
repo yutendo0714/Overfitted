@@ -10,12 +10,12 @@ cc_encode.py does, and write <out>/finetune.json with, before and after:
     rate under the DD rate model (ideal; only with --dd), rate of the same latents and networks
     under the plain ARM, PSNR, RD loss (MSE + lambda * rate), and the learnt DD parameters.
 
-The softround phase re-heats a converged model (its hardround loss first goes up), so it does
-not compare its states with the starting one: Cool-chic's train() reloads the best state of a
-phase at its end, and with the start as a candidate it would throw the whole phase away. The
-softround phase keeps its own best state; the hardround phase is a normal Cool-chic phase.
-Defaults redo roughly the last 30% of Cool-chic's main phase (lr 2e-3 cosine, temperature
-0.16 -> 0.08, noise 0.17 -> 0.15) and its 500 hardround iterations.
+The softround phase does not compare its states with the starting one: Cool-chic's train()
+reloads the best state of a phase at its end, the converged start would always win against the
+re-heated states and the whole phase would be thrown away. The softround phase keeps its own
+best state; the hardround phase is a normal Cool-chic phase. Defaults continue Cool-chic's main
+phase at its end point (temperature 0.08, noise 0.15): a higher temperature or a fresh optimiser
+at a large lr degrades the hardround loss for thousands of iterations (E0006 protocol scan).
 
 The paired comparison is J2 (with --dd) against J0+ (same command without --dd): both start
 from the same encoding and get the same optimisation budget, so their difference isolates the
@@ -45,12 +45,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--lmbda", type=float, required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--dd", default=None, help="DD config JSON (see dd_patch.py); none = J0+")
-    p.add_argument("--n_soft", type=int, default=3000, help="softround iterations")
+    p.add_argument("--n_soft", type=int, default=1500, help="softround iterations")
     p.add_argument("--n_hard", type=int, default=500, help="hardround (STE) iterations")
     p.add_argument("--lr_hard", type=float, default=1e-4, help="initial lr of the hardround phase")
-    p.add_argument("--lr", type=float, default=2e-3, help="initial lr of the softround phase")
-    p.add_argument("--sr_temp", type=float, nargs=2, default=(0.16, 0.08))
-    p.add_argument("--noise", type=float, nargs=2, default=(0.17, 0.15))
+    p.add_argument("--lr", type=float, default=1e-3, help="initial lr of the softround phase")
+    p.add_argument("--sr_temp", type=float, nargs=2, default=(0.08, 0.08))
+    p.add_argument("--noise", type=float, nargs=2, default=(0.15, 0.15))
     p.add_argument(
         "--modules", choices=("all", "latent"), default="all", help="parameters to fine-tune"
     )
