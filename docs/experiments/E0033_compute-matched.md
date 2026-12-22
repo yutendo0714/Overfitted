@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | queued (E0030 の符号化 3 本のあと) |
 | wandb | [group E0033](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0033) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`)。encode_batch の variants が dec_cfg・extra_args を持てるようにした |
+| コード | commit `0f16932` (branch `phase/P01-dd-headroom`)。encode_batch の variants が dec_cfg・extra_args を持てるようにした |
 | 設定 | [`configs/coolchic/E0033_compute-matched.yaml`](../../configs/coolchic/E0033_compute-matched.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0033_compute-matched.yaml n_workers=3` (tmux の `E0033-compute`) |
 | 出力 | `outputs/E0033/kodak/<画像>/<variant>/rep0/lmbda-0.001/`、`outputs/E0033/results.csv` |
