@@ -5,7 +5,7 @@
 | ID | E0020 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | running (Kodak: 23:20 開始、commit `07bb696`。大きい画像は E0030 の符号化のあと) |
+| 状態 | running (Kodak: 23:20 開始、commit `07bb696`。23:53 に 4/36 でいったん止め、E0030 の符号化のあとに `E0020-kodak2` で再開する。済んだジョブは飛ばす。大きい画像はその後) |
 | wandb | [group E0020](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0020) |
 | コード | commit `8d0f209` 以降 (branch `phase/P01-dd-headroom`)。dd_patch の `gate_features` |
 | 設定 | [`configs/coolchic/E0020_dd-finetune-featgate-kodak.yaml`](../../configs/coolchic/E0020_dd-finetune-featgate-kodak.yaml)、同 `-div2k.yaml`・`-clic.yaml` |
