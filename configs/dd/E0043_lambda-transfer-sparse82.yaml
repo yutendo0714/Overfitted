@@ -1,0 +1,27 @@
+# E0043 part A2: E0038's sparse heads of 82 states (trained under the gate at lambda 1e-3, gated
+# feedback, with and without the per-candidate inputs) on the Kodak development six at the five
+# lambdas, read under the gate. Part A's 18-state sparse heads (E0037, fbg) are the reference.
+# (docs/experiments/E0043_lambda-transfer.md, scripts/dd/sparse_dd.py)
+exp_id: E0043
+name: transfer-sparse82
+device: cpu
+seed: 0
+heads:
+  - {name: spn82-s0_fc8, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82-s0_fc32, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82-s0_fc32-bsd, path: outputs/E0038/sparse-n82-s0/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82-s1_fc8, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82-s1_fc32, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82-s1_fc32-bsd, path: outputs/E0038/sparse-n82-s1/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+  - {name: spn82-s2_fc8, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: spn82-s2_fc32, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: spn82-s2_fc32-bsd, path: outputs/E0038/sparse-n82-s2/heads/s8-tmpl-fbg_mixr-fc32-bsd.pt}
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-*
+  - outputs/E0001/kodak/kodim03/lmbda-*
+  - outputs/E0001/kodak/kodim08/lmbda-*
+  - outputs/E0001/kodak/kodim13/lmbda-*
+  - outputs/E0001/kodak/kodim19/lmbda-*
+  - outputs/E0001/kodak/kodim23/lmbda-*
+fractions: [0.3]
+b_thresholds: [-3.0]

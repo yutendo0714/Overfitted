@@ -1,9 +1,10 @@
 """E0043: lambda transfer of the shared DD heads (fixed latents).
 
-Part A (--transfer, sparse_dd rows of heads trained at lambda 1e-3, read at every lambda): per head
-kind (the head name without its seed), the mean over the images of the change of the main-latent
-bits [%] (negative = fewer bits) by lambda, as the mean +- SD over seeds. Sparse heads (names in
---sparse-kinds) are read under the gate (--rule: saved_pct x gain_kept), the others on every symbol.
+Part A (--transfer: sparse_dd rows.csv files of heads trained at lambda 1e-3, read at every
+lambda): per head kind (the head name without its seed), the mean over the images of the change
+of the main-latent bits [%] (negative = fewer bits) by lambda, as the mean +- SD over seeds.
+Sparse heads (names in --sparse-kinds) are read under the gate (--rule: saved_pct x gain_kept),
+the others on every symbol.
 Also the share of the symbols the gate keeps and the saving as a share of the encoder's whole rate.
 
 Part C (--matrix, sparse_dd rows of the leave-one-out heads of part B, named m<lambda>_<size>):
@@ -67,16 +68,21 @@ def transfer_table(v: pd.DataFrame, col: str) -> pd.DataFrame:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--transfer")
+    ap.add_argument("--transfer", nargs="+")
     ap.add_argument("--matrix")
     ap.add_argument("--rule", default="tmpl&b>-3")
-    ap.add_argument("--sparse-kinds", default="fbg_fc8,fbg_fc32")
+    ap.add_argument(
+        "--sparse-kinds", default="fbg_fc8,fbg_fc32,spn82_fc8,spn82_fc32,spn82_fc32-bsd"
+    )
     ap.add_argument("--out")
     args = ap.parse_args()
     sparse = set(args.sparse_kinds.split(","))
     pd.set_option("display.width", 200)
     if args.transfer:
-        df = pd.read_csv(args.transfer, dtype={"stem": str, "set": str})
+        df = pd.concat(
+            [pd.read_csv(f, dtype={"stem": str, "set": str}) for f in args.transfer],
+            ignore_index=True,
+        )
         v = value_rows(df, sparse, args.rule)
         print("A: main-latent bits [%] (mean over images; mean ± SD over seeds)")
         print(transfer_table(v, "d_pct").to_string())
