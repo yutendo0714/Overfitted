@@ -26,7 +26,6 @@ drawn once (its seed is its position in train_states + loo_states) and reused by
 """
 
 import argparse
-import copy
 import glob
 import time
 from pathlib import Path
@@ -111,7 +110,11 @@ def load_heads(ref: dict, cfg: dict, heads_dir: Path, device: str) -> dict | Non
         if other:
             raise ValueError(f"{f} was trained with other settings (saved, here): {other}")
         model = lg.make_head(
-            spec, ck["n_in"], alpha0=float(cfg["alpha0"]), g0=float(cfg["gamma0"])
+            spec,
+            ck["n_in"],
+            alpha0=float(cfg["alpha0"]),
+            g0=float(cfg["gamma0"]),
+            n_codes=ck.get("n_codes", 1),
         ).to(device)
         model.load_state_dict(ck["state_dict"])
         out[spec["name"]] = (spec, model.eval(), ck["d_train"])
@@ -165,7 +168,7 @@ def train(
             torch.cuda.empty_cache()
         else:
             sub = cache[key]
-        pool.append(sub[0])
+        pool.append(lg.with_image(sub[0], i))  # the image of every symbol (image codes)
         stems.append(sub[1])
     s_all = lg.to_device(lg.concat(pool), device)
     del pool
@@ -180,7 +183,11 @@ def train(
         sh, _ = lg.head_symbols(s_all, spec, all_names(ref))
         torch.manual_seed(int(cfg["seed"]))
         model = lg.make_head(
-            spec, sh.x.shape[1], alpha0=float(cfg["alpha0"]), g0=float(cfg["gamma0"])
+            spec,
+            sh.x.shape[1],
+            alpha0=float(cfg["alpha0"]),
+            g0=float(cfg["gamma0"]),
+            n_codes=len(train_dirs),
         ).to(device)
         hist = lg.fit(
             sh,
@@ -198,6 +205,7 @@ def train(
                 "spec": spec,
                 "ref": ref,
                 "n_in": sh.x.shape[1],
+                "n_codes": len(train_dirs),
                 "state_dict": model.state_dict(),
                 "d_train": d_train,
                 "train_stems": stems,
@@ -224,7 +232,8 @@ def train(
 
 
 def adapt_modes(cfg: dict) -> list[dict]:
-    """cfg "adapt": [{name, params: bias | biases | last | all | scratch, lr, steps}] ([]: none);
+    """cfg "adapt": [{name, params, lr, steps}] ([]: none); params: bias | biases | last | all |
+    code (learned_gate.adapt_params, "+" joins groups) or scratch;
     default (E0022): the last layer's bias, adapt_lr, adapt_steps."""
     if "adapt" in cfg:  # [] or null: the shared heads only
         modes = cfg["adapt"] or []
@@ -238,7 +247,10 @@ def adapt_modes(cfg: dict) -> list[dict]:
             }
         ]
     for m in modes:
-        if m["params"] not in (*lg.ADAPT, "scratch") or m["name"] == "univ":
+        groups = m["params"].split("+")
+        if m["name"] == "univ" or not (
+            m["params"] == "scratch" or all(g in lg.ADAPT for g in groups)
+        ):
             raise ValueError(f"bad adaptation {m}")
     return modes
 
@@ -252,7 +264,7 @@ def adapted(sh: lg.Symbols, spec: dict, shared, mode: dict, cfg: dict, device: s
         ).to(device)
         params = list(model.parameters())
     else:
-        model = copy.deepcopy(shared).train()
+        model = lg.for_new_image(shared).train()  # (a zero image code)
         for p in model.parameters():
             p.requires_grad_(False)
         params = lg.adapt_params(model, mode["params"])
@@ -280,8 +292,11 @@ def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
         s = collect(grids, ref, cfg)
         for name, (spec, shared, d_train) in trained[ref["name"]].items():
             sh, _ = lg.head_symbols(s, spec, all_names(ref))
-            scores = [("univ", lg.total_bits(sh, shared), 0)]
+            new = lg.for_new_image(shared)  # with image codes: the zero code (nothing sent)
+            scores = [("univ", lg.total_bits(sh, new), 0)]
             for mode in adapt_modes(cfg):
+                if "code" in mode["params"].split("+") and not spec.get("z_dim"):
+                    continue  # (a head without image codes)
                 model, n_paid = adapted(sh, spec, shared, mode, cfg, device)
                 scores.append((mode["name"], lg.total_bits(sh, model), n_paid))
                 del model
@@ -294,7 +309,7 @@ def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
                         "head": name,
                         "kind": spec.get("head", "mix"),
                         "mode": mode,
-                        "n_params": shared.n_params(),
+                        "n_params": new.n_params(),
                         "n_paid": n_paid,
                         "mix_bits": mix,
                         "param_bits": cost,

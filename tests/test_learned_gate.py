@@ -156,7 +156,8 @@ def test_adapt_params(grids, head):
     sh, _ = lg.head_symbols(s, spec, lg.FEATURES_DICT)
     model = lg.make_head(spec, sh.x.shape[1])
     n_out = 4 if head == "mixr" else 5
-    count = {w: sum(p.numel() for p in lg.adapt_params(model, w)) for w in lg.ADAPT}
+    plain = ("bias", "biases", "last", "all")
+    count = {w: sum(p.numel() for p in lg.adapt_params(model, w)) for w in plain}
     assert count == {
         "bias": n_out,
         "biases": 4 + n_out,
@@ -164,7 +165,7 @@ def test_adapt_params(grids, head):
         "all": model.n_params(),
     }
     single = lg.make_head({"head": "mix", "kind": "single"}, sh.x.shape[1])
-    assert all(lg.adapt_params(single, w) == [single.bias] for w in lg.ADAPT)
+    assert all(lg.adapt_params(single, w) == [single.bias] for w in plain)
     with pytest.raises(ValueError):
         lg.adapt_params(model, "first")
     with pytest.raises(ValueError):
@@ -208,3 +209,49 @@ def test_feedback_features_are_causal(grids):
     assert torch.equal(fb[: p + 1], fb2[: p + 1])
     s0 = lg.collect(grids[:1], None, feedback=list(lg.FEEDBACK_SELF))
     assert s0.x.shape[1] == len(lg.FEATURES_SELF) + len(lg.FEEDBACK_SELF)
+
+
+def test_image_codes(grids):
+    """Codes per image of a pool (E0029): routed by Symbols.img, kept through select / concat /
+    to_device, a new image starts at a zero code, and only the code is adapted."""
+    a = lg.with_image(lg.collect(grids[:1], RULE, value="raw", T=1.0), 0)
+    b = lg.with_image(lg.collect(grids[1:], RULE, value="raw", T=1.0), 1)
+    pool = lg.concat([a, b])
+    assert pool.img.tolist() == [0] * a.n + [1] * b.n
+    assert torch.equal(lg.select(pool, torch.tensor([0, pool.n - 1])).img, torch.tensor([0, 1]))
+    assert lg.to_device(pool, "cpu").img is not None and lg.to_device(a, "cpu").x.shape == a.x.shape
+    assert lg.concat([a, lg.collect(grids[1:], RULE, value="raw", T=1.0)]).img is None
+    spec = {"head": "mixr", "kind": "mlp", "hidden": 4, "cands": True, "z_dim": 2, "z_reg": 0.1}
+    sh, _ = lg.head_symbols(pool, spec, lg.FEATURES_DICT)
+    assert torch.equal(sh.img, pool.img)
+    model = lg.make_head(spec, sh.x.shape[1], n_codes=2)
+    plain = lg.make_head({k: v for k, v in spec.items() if k != "z_dim"}, sh.x.shape[1])
+    assert model.n_params() == plain.n_params() + 2 * 4 + 2 * 2  # first layer + the codes
+    with torch.no_grad():
+        model.codes.copy_(torch.tensor([[1.0, 2.0], [3.0, 4.0]]))
+    x = model.inputs(sh)
+    assert torch.equal(x[: a.n, -2:], torch.tensor([1.0, 2.0]).expand(a.n, 2))
+    assert torch.equal(x[a.n :, -2:], torch.tensor([3.0, 4.0]).expand(b.n, 2))
+    assert float(model.penalty().detach()) == pytest.approx(0.1 * (5 + 25) / 2)
+    torch.manual_seed(0)
+    lg.fit(sh, model, steps=20, lr=0.05)  # a "shared" head (its last layer no longer zero)
+    new = lg.for_new_image(model)
+    assert new.codes.shape == (1, 2) and not new.codes.any() and model.codes.any()
+    assert [p.shape for p in lg.adapt_params(new, "code")] == [(1, 2)]
+    assert len(lg.adapt_params(new, "code+bias")) == 2
+    assert len(lg.adapt_params(new, "all+code")) == len(list(new.parameters()))
+    one = lg.with_inputs(sh, sh.x)  # a single new image: no img needed
+    one = lg.Symbols(**{**one.__dict__, "img": None})
+    before = {k: v.clone() for k, v in new.state_dict().items()}
+    for q in new.parameters():
+        q.requires_grad_(False)
+    new.codes.requires_grad_(True)
+    b0 = lg.total_bits(one, new)
+    lg.fit(one, new, steps=20, lr=0.05, params=[new.codes])
+    assert lg.total_bits(one, new) <= b0 + 1e-3
+    changed = [k for k in before if not torch.equal(before[k], new.state_dict()[k])]
+    assert changed == ["codes"]
+    with pytest.raises(ValueError):
+        lg.adapt_params(plain, "code")
+    with pytest.raises(ValueError):
+        lg.make_head({"head": "param1", "kind": "mlp", "z_dim": 2}, 4)

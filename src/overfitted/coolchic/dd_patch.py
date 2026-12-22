@@ -145,6 +145,8 @@ class DDParams(nn.Module):
         kind = spec.get("head", "mix")
         if kind not in ("mix", "mixr") or ref["rule"] is None:
             raise ValueError(f"{path}: only dictionary mixture heads (mix, mixr) can be used")
+        if spec.get("z_dim"):
+            raise ValueError(f"{path}: heads with image codes (E0029) are not supported here yet")
         rule = ref["rule"]
         want = {
             "rule": rule["kind"],

@@ -15,6 +15,7 @@ the ARM's mu) the same gate gives a reference-free learned scale mixture (E0015'
 with random candidates it gives the memory-free control of the references.
 """
 
+import copy
 import dataclasses
 import math
 from dataclasses import dataclass
@@ -102,6 +103,7 @@ class Symbols:
     w: Tensor
     has: Tensor
     x: Tensor  # [N, F] features
+    img: Tensor | None = None  # [N] index of the symbol's image in a pool (image codes, E0029)
 
     @property
     def n(self) -> int:
@@ -244,22 +246,31 @@ class Gate(nn.Module):
         alpha0: float = 0.05,
         g0: float = 0.5,
         refine: bool = False,
+        z_dim: int = 0,
+        n_codes: int = 1,
+        z_reg: float = 0.0,
     ):
         super().__init__()
         self.kind, self.g0, self.refine = kind, g0, refine
         bias = torch.tensor([math.log(alpha0 / (1 - alpha0)), 0.0] + [0.0, 0.0] * refine)
+        # image codes (E0029, an auto-decoder): z_dim numbers per image appended to the inputs,
+        # one row per training image (Symbols.img); a new image gets its own row, fitted and sent
+        self.z_dim, self.z_reg = int(z_dim), float(z_reg)
+        if self.z_dim and kind == "single":
+            raise ValueError("image codes need inputs: a linear or mlp gate")
+        if self.z_dim:
+            self.codes = nn.Parameter(torch.zeros(int(n_codes), self.z_dim))
+        n_x = n_in + self.z_dim
         if kind == "single":
             self.net = None
             self.bias = nn.Parameter(bias)
         elif kind in ("linear", "mlp"):
-            last = nn.Linear(n_in if kind == "linear" else hidden, len(bias))
+            last = nn.Linear(n_x if kind == "linear" else hidden, len(bias))
             nn.init.zeros_(last.weight)
             with torch.no_grad():
                 last.bias.copy_(bias)
             self.net = (
-                last
-                if kind == "linear"
-                else nn.Sequential(nn.Linear(n_in, hidden), nn.SiLU(), last)
+                last if kind == "linear" else nn.Sequential(nn.Linear(n_x, hidden), nn.SiLU(), last)
             )
         else:
             raise ValueError(f"unknown gate {kind!r}")
@@ -271,8 +282,24 @@ class Gate(nn.Module):
     def _raw(self, x: Tensor) -> Tensor:
         return self.bias.expand(x.shape[0], -1) if self.net is None else self.net(x)
 
+    def inputs(self, s: "Symbols", sl: slice = slice(None)) -> Tensor:
+        """The head's inputs: the symbols' x [and their image's code]."""
+        x = s.x[sl]
+        if not self.z_dim:
+            return x
+        if s.img is None:  # one image: the first code
+            z = self.codes[:1].expand(x.shape[0], -1)
+        else:
+            z = self.codes[s.img[sl]]
+        return torch.cat([x, z], 1)
+
+    def penalty(self) -> Tensor | float:
+        """Added to the mean bits per symbol in fit(): keeps the codes near 0, where a new image
+        starts."""
+        return self.z_reg * self.codes.pow(2).sum(1).mean() if self.z_dim else 0.0
+
     def bits(self, s: "Symbols", sl: slice = slice(None)) -> Tensor:
-        out = self._raw(s.x[sl])
+        out = self._raw(self.inputs(s, sl))
         a = torch.sigmoid(out[:, 0])
         g = self.g0 * torch.exp(out[:, 1].clamp(-4, 4))
         p_arm = None
@@ -372,15 +399,38 @@ def head_symbols(s: Symbols, spec: dict, all_names) -> tuple[Symbols, list[str]]
     return with_inputs(s, x), names
 
 
-def make_head(spec: dict, n_in: int, alpha0: float = 0.05, g0: float = 0.25) -> nn.Module:
-    """A Gate (spec["head"] mix / mixr) or a ParamHead (param1 / param2) of kind spec["kind"]."""
+def make_head(
+    spec: dict, n_in: int, alpha0: float = 0.05, g0: float = 0.25, n_codes: int = 1
+) -> nn.Module:
+    """A Gate (spec["head"] mix / mixr) or a ParamHead (param1 / param2) of kind spec["kind"].
+    spec["z_dim"] (Gate only): image codes of that size, n_codes of them (E0029)."""
     head = spec.get("head", "mix")
     hidden = int(spec.get("hidden", 8))
     if head in ("mix", "mixr"):
-        return Gate(n_in, spec["kind"], hidden=hidden, alpha0=alpha0, g0=g0, refine=head == "mixr")
+        return Gate(
+            n_in,
+            spec["kind"],
+            hidden=hidden,
+            alpha0=alpha0,
+            g0=g0,
+            refine=head == "mixr",
+            z_dim=int(spec.get("z_dim", 0)),
+            n_codes=n_codes,
+            z_reg=float(spec.get("z_reg", 0.0)),
+        )
+    if spec.get("z_dim"):
+        raise ValueError("image codes: only for the mixture heads (mix, mixr)")
     if head in ("param1", "param2"):
         return ParamHead(n_in, spec["kind"], hidden=hidden, n_comp=int(head[-1]))
     raise ValueError(f"unknown head {head!r}")
+
+
+def for_new_image(model: nn.Module) -> nn.Module:
+    """A copy of a shared head for one new image: its image codes replaced by one zero code."""
+    model = copy.deepcopy(model)
+    if getattr(model, "z_dim", 0):
+        model.codes = nn.Parameter(model.codes.new_zeros(1, model.z_dim))
+    return model
 
 
 def output_bias(model: nn.Module) -> nn.Parameter:
@@ -392,13 +442,23 @@ def output_bias(model: nn.Module) -> nn.Parameter:
     return (net if isinstance(net, nn.Linear) else net[-1]).bias
 
 
-ADAPT = ("bias", "biases", "last", "all")
+ADAPT = ("bias", "biases", "last", "all", "code")
 
 
 def adapt_params(model: nn.Module, which: str) -> list[nn.Parameter]:
     """The parameters of a shared head that one image adapts and pays for (E0027).
     bias: the last layer's bias (E0022); biases: every bias (BitFit); last: the last layer;
-    all: every parameter. A Gate "single" has only its bias."""
+    all: every parameter; code: the image code (E0029); "a+b": both groups.
+    A Gate "single" has only its bias."""
+    if "+" in which:
+        out: list[nn.Parameter] = []
+        for part in which.split("+"):
+            out += [p for p in adapt_params(model, part) if all(p is not q for q in out)]
+        return out
+    if which == "code":
+        if not getattr(model, "z_dim", 0):
+            raise ValueError("the head has no image code")
+        return [model.codes]
     net = getattr(model, "net", None)
     if which == "all" or net is None:
         if which not in ADAPT:
@@ -440,6 +500,8 @@ def fit(
     for _ in range(steps):
         sub = s if batch is None or batch >= s.n else _subset(s, batch, gen)
         loss = model.bits(sub).mean()
+        if hasattr(model, "penalty"):
+            loss = loss + model.penalty()
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step()
@@ -464,6 +526,7 @@ def select(s: Symbols, idx: Tensor) -> Symbols:
         w=s.w[:, idx],
         has=s.has[idx],
         x=s.x[idx],
+        img=None if s.img is None else s.img[idx],
     )
 
 
@@ -477,7 +540,17 @@ def subsample(s: Symbols, n: int, seed: int = 0) -> Symbols:
 
 
 def to_device(s: Symbols, device) -> Symbols:
-    return Symbols(**{f.name: getattr(s, f.name).to(device) for f in dataclasses.fields(s)})
+    return Symbols(
+        **{
+            f.name: None if getattr(s, f.name) is None else getattr(s, f.name).to(device)
+            for f in dataclasses.fields(s)
+        }
+    )
+
+
+def with_image(s: Symbols, i: int) -> Symbols:
+    """The symbols marked as those of image i of a pool (image codes, E0029)."""
+    return dataclasses.replace(s, img=torch.full_like(s.t, i, dtype=torch.long))
 
 
 def concat(parts: list[Symbols]) -> Symbols:
@@ -497,4 +570,5 @@ def concat(parts: list[Symbols]) -> Symbols:
         w=torch.cat([pad(p.w) for p in parts], 1),
         has=torch.cat([p.has for p in parts]),
         x=torch.cat([p.x for p in parts]),
+        img=torch.cat([p.img for p in parts]) if all(p.img is not None for p in parts) else None,
     )
