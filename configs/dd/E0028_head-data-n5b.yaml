@@ -1,0 +1,10 @@
+# E0028: the first 5 of random order b of Kodak's 18 training images (seed 1).
+_base_: E0028_head-data.yaml
+name: n5b
+heads_from: null
+train_states:
+  - outputs/E0001/kodak/kodim15/lmbda-0.001
+  - outputs/E0001/kodak/kodim09/lmbda-0.001
+  - outputs/E0001/kodak/kodim22/lmbda-0.001
+  - outputs/E0001/kodak/kodim24/lmbda-0.001
+  - outputs/E0001/kodak/kodim14/lmbda-0.001

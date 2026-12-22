@@ -1,0 +1,8 @@
+# E0028: the first 3 of random order a of Kodak's 18 training images (seed 0).
+_base_: E0028_head-data.yaml
+name: n3a
+heads_from: null
+train_states:
+  - outputs/E0001/kodak/kodim16/lmbda-0.001
+  - outputs/E0001/kodak/kodim14/lmbda-0.001
+  - outputs/E0001/kodak/kodim02/lmbda-0.001

@@ -1,0 +1,15 @@
+# E0028: Kodak's 18 + the large images, leave-one-image-out: each large state is tested with
+# heads trained on the 18 + the other 5; the Kodak dev states with heads trained on the 18 + all 6.
+_base_: E0028_head-data.yaml
+name: kodak-large
+heads_from: null
+loo_states:
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+test_states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001

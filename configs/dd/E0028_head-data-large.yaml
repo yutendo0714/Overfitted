@@ -1,0 +1,9 @@
+# E0028: the large images alone, leave-one-image-out (heads trained on the other 5 large states).
+_base_: E0028_head-data.yaml
+name: large
+heads_from: null
+train_states: []
+test_states: []
+loo_states:
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*

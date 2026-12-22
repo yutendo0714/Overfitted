@@ -1,0 +1,57 @@
+# E0028: the training data of the shared head (fixed latents). Does the gain on held-out images
+# grow with the number of training images (nested random subsets of Kodak's 18, two draws), and
+# do large training images close the gap on large images (leave-one-image-out over E0013's 6)?
+# s8-tmpl-fb (E0026), mixr-fc8 / mixr-fc32, no adaptation. This file: all 18 (E0026's heads);
+# the other E0028_head-data-*.yaml derive from it.
+# (docs/experiments/E0028_head-data.md, scripts/dd/universal_head.py)
+exp_id: E0028
+name: n18
+heads_from: E0026/feedback      # the same 18 states and settings: E0026's heads
+train_states:
+  - outputs/E0001/kodak/kodim02/lmbda-0.001
+  - outputs/E0001/kodak/kodim04/lmbda-0.001
+  - outputs/E0001/kodak/kodim05/lmbda-0.001
+  - outputs/E0001/kodak/kodim06/lmbda-0.001
+  - outputs/E0001/kodak/kodim07/lmbda-0.001
+  - outputs/E0001/kodak/kodim09/lmbda-0.001
+  - outputs/E0001/kodak/kodim10/lmbda-0.001
+  - outputs/E0001/kodak/kodim11/lmbda-0.001
+  - outputs/E0001/kodak/kodim12/lmbda-0.001
+  - outputs/E0001/kodak/kodim14/lmbda-0.001
+  - outputs/E0001/kodak/kodim15/lmbda-0.001
+  - outputs/E0001/kodak/kodim16/lmbda-0.001
+  - outputs/E0001/kodak/kodim17/lmbda-0.001
+  - outputs/E0001/kodak/kodim18/lmbda-0.001
+  - outputs/E0001/kodak/kodim20/lmbda-0.001
+  - outputs/E0001/kodak/kodim21/lmbda-0.001
+  - outputs/E0001/kodak/kodim22/lmbda-0.001
+  - outputs/E0001/kodak/kodim24/lmbda-0.001
+test_states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+arm: float
+seed: 0
+max_gb: 2.5
+value: cres
+T: 4.0
+alpha0: 0.05
+gamma0: 0.25
+level_by: ds
+train_per_state: 131072
+train_steps: 3000
+train_lr: 0.01
+batch: 524288
+bits_per_param: 10
+adapt: []                       # the shared heads only
+refs:
+  - {name: s8-tmpl-fb, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8}
+heads:
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s8-tmpl-fb]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, refs: [s8-tmpl-fb]}

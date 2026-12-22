@@ -164,9 +164,21 @@ class DDParams(nn.Module):
         object.__setattr__(self, "head", model)
         self.head_path = str(cfg["head"])
         self.head_kind = kind
-        names = spec.get("features", lg.FEATURES_DICT)
-        self.head_names = [n for n in lg.FEATURES_DICT if n in names]
+        # inputs in the order of universal_head.all_names + head_symbols: the features, the
+        # causal feedback (E0026), then the candidates
+        sel = spec.get("features")
+        fb = list(ref.get("feedback") or [])
+        if set(fb) - set(lg.FEEDBACK):
+            raise ValueError(
+                f"{path}: unknown feedback features {sorted(set(fb) - set(lg.FEEDBACK))}"
+            )
+        self.head_names = [n for n in lg.FEATURES_DICT if sel is None or n in sel]
+        self.head_feedback = [n for n in lg.FEEDBACK if n in fb and (sel is None or n in sel)]
+        self.head_fb_radius = int(ref.get("feedback_radius", 8))
         self.head_cands = bool(spec.get("cands"))
+        n_in = len(self.head_names) + len(self.head_feedback) + 2 * int(rule["k"]) * self.head_cands
+        if n_in != int(ck["n_in"]):
+            raise ValueError(f"{path}: {ck['n_in']} inputs, the DD would give it {n_in}")
         self.head_level_by = hc["level_by"]
         self.head_g0 = float(hc["gamma0"])
         adapt = cfg.get("head_adapt", "none")
@@ -233,6 +245,8 @@ class DDParams(nn.Module):
             out["feat_gamma"] = (s * self.feat_g).tolist() * rep
         if self.head is not None:
             out = {"head": self.head_path, "head_kind": self.head_kind}
+            if self.head_feedback:
+                out["head_feedback"] = self.head_feedback
             out["head_bias"] = (s * self.head_bias).tolist()
             return out
         if "weights" in self.learn:
@@ -445,12 +459,16 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
 def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i):
     """The mixture of the shared head (E0023): alpha, width [and the ARM refinement] per symbol,
     from the same detached inputs as in the fixed-latent analysis (learned_gate.Gate.bits)."""
-    from ..dd.learned_gate import gate_features
+    from ..dd.learned_gate import feedback_features, gate_features
 
     d = _ACTIVE
     level = (_DS[i] if d.head_level_by == "ds" else i) / 10
     m, b, c, w = mu.detach(), scale.detach(), centers.detach(), wk.detach()
     feats = gate_features(m, b, c, w, dist, level, d.head_names)
+    if d.head_feedback:  # from the decoded symbols around (E0026)
+        t = torch.round(x.detach())
+        fb = feedback_features(t, m, c, w, d.head_fb_radius, d.head_feedback)
+        feats = torch.cat([feats, fb])
     out = d.head_outputs(feats, c, w, m, b)
     a = torch.where(has, torch.sigmoid(out[0]), torch.zeros_like(x))
     width = d.head_g0 * torch.exp(out[1].clamp(-4, 4)) * scale

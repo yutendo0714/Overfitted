@@ -211,11 +211,11 @@ def test_feature_gate_config_is_checked():
 SEARCH = {"rule": "search", "k": 4, "key": "tmpl", "radius": 2, "refresh": 1, "value": "cres"}
 
 
-def _save_head(path, head="mixr", k=4, randomise=False):
+def _save_head(path, head="mixr", k=4, randomise=False, feedback=(), n_in=None):
     from overfitted.dd import learned_gate as lg
 
     spec = {"name": "h", "head": head, "kind": "mlp", "hidden": 4, "cands": True}
-    n_in = len(lg.FEATURES_DICT) + 2 * k
+    n_in = n_in or len(lg.FEATURES_DICT) + len(feedback) + 2 * k
     torch.manual_seed(1)
     model = lg.make_head(spec, n_in, alpha0=0.1, g0=0.5)
     if randomise:
@@ -224,7 +224,7 @@ def _save_head(path, head="mixr", k=4, randomise=False):
     torch.save(
         {
             "spec": spec,
-            "ref": {"name": "s", "rule": rule},
+            "ref": {"name": "s", "rule": rule, "feedback": list(feedback), "feedback_radius": 3},
             "n_in": n_in,
             "state_dict": model.state_dict(),
             "cfg": {"value": "cres", "T": 1.0, "alpha0": 0.1, "gamma0": 0.5, "level_by": "ds"},
@@ -273,8 +273,10 @@ def test_shared_head_bias_gets_gradients(grids, tmp_path):
     assert len(summary["head_bias"]) == 4
 
 
-def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path):
-    """Per symbol, the DD rate with a head = learned_gate's bits of the same head (E0022)."""
+@pytest.mark.parametrize("feedback", [(), ("hit_local", "arm_hit_local", "armwrong_n")])
+def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback):
+    """Per symbol, the DD rate with a head = learned_gate's bits of the same head (E0022),
+    also with causal feedback features (E0026)."""
     from types import SimpleNamespace
 
     from overfitted.dd import learned_gate as lg
@@ -282,7 +284,12 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path):
     from overfitted.dd.mixture import laplace_bin
 
     sizes, x, mu, scale = grids
-    model = _save_head(tmp_path / "h.pt", "mixr", randomise=True)
+    model = _save_head(tmp_path / "h.pt", "mixr", randomise=True, feedback=feedback)
+    if feedback:  # the feedback columns must matter
+        torch.nn.init.normal_(model.net[0].weight, std=0.5)
+        torch.save(
+            torch.load(tmp_path / "h.pt") | {"state_dict": model.state_dict()}, tmp_path / "h.pt"
+        )
     cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt")}
     dd_patch.CONFIG = cfg
     dd_patch._CACHE.clear()
@@ -298,12 +305,17 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path):
         )
         ptr += h * w
     rule = {"name": "s", "kind": "search", "key": "tmpl", "radius": 2, "k": 4}
-    s = lg.collect(grid_inputs, rule, value="cres", T=1.0, level_by="ds")
+    names = [n for n in lg.FEEDBACK if n in feedback]
+    s = lg.collect(
+        grid_inputs, rule, value="cres", T=1.0, level_by="ds", feedback=names, feedback_radius=3
+    )
     spec = {"head": "mixr", "kind": "mlp", "hidden": 4, "cands": True}
-    sh, _ = lg.head_symbols(s, spec, lg.FEATURES_DICT)
+    sh, _ = lg.head_symbols(s, spec, (*lg.FEATURES_DICT, *names))
     with torch.no_grad():
         want = model.bits(sh)
     assert torch.allclose(got, want, atol=1e-4)
+    if feedback:
+        assert dd_patch._ACTIVE.summary()["head_feedback"] == names
 
 
 def test_shared_head_config_is_checked(grids, tmp_path):
@@ -312,6 +324,11 @@ def test_shared_head_config_is_checked(grids, tmp_path):
     for bad in ({"k": 8}, {"value": "raw"}, {"T": 4.0}, {"weight": "uniform"}, {"key": "coarse"}):
         cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt")} | bad
         with pytest.raises(ValueError):
+            dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    cfg = CFG | SEARCH | {"head": str(tmp_path / "bad.pt")}
+    for kw in ({"n_in": 99}, {"feedback": ("hit_local", "nope")}):
+        _save_head(tmp_path / "bad.pt", **kw)
+        with pytest.raises(ValueError):  # inputs that the DD does not compute
             dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
     cfg = CFG | SEARCH | {"head": str(tmp_path / "h.pt"), "learn": ["alpha"]}
     with pytest.raises(ValueError):  # the head replaces the per-grid parameters

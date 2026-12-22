@@ -19,6 +19,10 @@ One row per (state, references, head, mode) to outputs/<exp_id>/<name>/rows.csv 
 state); the heads go to heads/<refs>_<head>.pt, training curves and in-sample gains to wandb.
 cfg "heads_from": an earlier run whose heads are evaluated on other test states (no training):
 its name in this experiment (e.g. other lambdas) or "<exp_id>/<name>" of another experiment.
+cfg "loo_states" (E0028): states that are both trained on and tested, leave-one-image-out: each
+is tested with heads trained on train_states + the other loo_states (heads/loo-<stem>/), and
+test_states with heads trained on train_states + all of them. The training subset of a state is
+drawn once (its seed is its position in train_states + loo_states) and reused by every fold.
 """
 
 import argparse
@@ -114,31 +118,55 @@ def load_heads(ref: dict, cfg: dict, heads_dir: Path, device: str) -> dict | Non
     return out
 
 
-def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict:
-    """Shared heads of the reference rule `ref`, fitted on the pooled training states
-    (or those of the run cfg["heads_from"]: evaluation only)."""
+def heads_dir_of(cfg: dict, run, fold: str) -> Path:
     src = cfg.get("heads_from")
+    if fold != "all":
+        return run.out_dir / "heads" / fold
     if not src:
-        heads_dir = run.out_dir / "heads"
-    elif "/" in src:  # "<exp_id>/<name>"
-        heads_dir = run.out_dir.parent.parent / src / "heads"
-    else:
-        heads_dir = run.out_dir.parent / src / "heads"
+        return run.out_dir / "heads"
+    if "/" in src:  # "<exp_id>/<name>"
+        return run.out_dir.parent.parent / src / "heads"
+    return run.out_dir.parent / src / "heads"
+
+
+def train(
+    ref: dict,
+    cfg: dict,
+    train_dirs: list[str],
+    device: str,
+    run,
+    fold: str = "all",
+    cache: dict | None = None,
+    order: dict | None = None,
+) -> dict:
+    """Shared heads of the reference rule `ref`, fitted on the pooled training states
+    (or those of the run cfg["heads_from"]: evaluation only). cache: (ref, state) -> training
+    subset, kept between folds; order: state -> its seed offset (default: its position)."""
+    heads_dir = heads_dir_of(cfg, run, fold)
     done = load_heads(ref, cfg, heads_dir, device)
     if done is not None:
         print(f"  {ref['name']}: heads from {heads_dir}", flush=True)
         return done
-    if src:
+    if cfg.get("heads_from"):
         raise FileNotFoundError(f"heads_from: not every head of {ref['name']} is in {heads_dir}")
+    heads_dir.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
     pool, n_state, stems = [], int(cfg["train_per_state"]), []
     for i, wd in enumerate(train_dirs):
-        grids, meta = load(wd, cfg, device)
-        s = collect(grids, ref, cfg)
-        pool.append(lg.to_device(lg.subsample(s, n_state, seed=int(cfg["seed"]) + i), "cpu"))
-        stems.append(meta["stem"])
-        del grids, s
-        torch.cuda.empty_cache()
+        key = (ref["name"], wd)
+        if cache is None or key not in cache:
+            grids, meta = load(wd, cfg, device)
+            s = collect(grids, ref, cfg)
+            seed = int(cfg["seed"]) + (i if order is None else order[wd])
+            sub = (lg.to_device(lg.subsample(s, n_state, seed=seed), "cpu"), meta["stem"])
+            if cache is not None:
+                cache[key] = sub
+            del grids, s
+            torch.cuda.empty_cache()
+        else:
+            sub = cache[key]
+        pool.append(sub[0])
+        stems.append(sub[1])
     s_all = lg.to_device(lg.concat(pool), device)
     del pool
     print(
@@ -164,6 +192,7 @@ def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict
         mix = lg.total_bits(sh, model)
         d_train = 100 * (mix - arm_bits) / arm_bits
         key = f"{ref['name']}_{spec['name']}"
+        tag = key if fold == "all" else f"{fold}_{key}"
         torch.save(
             {
                 "spec": spec,
@@ -175,14 +204,14 @@ def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict
                 # what the candidates and the head's outputs mean (coolchic.dd_patch cfg "head")
                 "cfg": {k: cfg[k] for k in ("value", "T", "alpha0", "gamma0", "level_by")},
             },
-            run.out_dir / "heads" / f"{key}.pt",
+            heads_dir / f"{key}.pt",
         )
         every = max(1, len(hist) // 200)
         for j in range(0, len(hist), every):
-            run.wandb_run.log({f"train/{key}": hist[j], "train_step": j})
-        run.wandb_run.summary[f"d_train_pct/{key}"] = d_train
+            run.wandb_run.log({f"train/{tag}": hist[j], "train_step": j})
+        run.wandb_run.summary[f"d_train_pct/{tag}"] = d_train
         print(
-            f"  {ref['name']:>6} {spec['name']:>12} pooled d={d_train:+.3f}% "
+            f"  {fold} {ref['name']:>6} {spec['name']:>12} pooled d={d_train:+.3f}% "
             f"({model.n_params()} par, loss {hist[0]:.4f}->{hist[-1]:.4f}) "
             f"{time.time() - t1:.0f}s",
             flush=True,
@@ -195,16 +224,19 @@ def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict
 
 
 def adapt_modes(cfg: dict) -> list[dict]:
-    """cfg "adapt": [{name, params: bias | biases | last | all | scratch, lr, steps}];
+    """cfg "adapt": [{name, params: bias | biases | last | all | scratch, lr, steps}] ([]: none);
     default (E0022): the last layer's bias, adapt_lr, adapt_steps."""
-    modes = cfg.get("adapt") or [
-        {
-            "name": "univ+bias",
-            "params": "bias",
-            "lr": cfg["adapt_lr"],
-            "steps": cfg["adapt_steps"],
-        }
-    ]
+    if "adapt" in cfg:  # [] or null: the shared heads only
+        modes = cfg["adapt"] or []
+    else:
+        modes = [
+            {
+                "name": "univ+bias",
+                "params": "bias",
+                "lr": cfg["adapt_lr"],
+                "steps": cfg["adapt_steps"],
+            }
+        ]
     for m in modes:
         if m["params"] not in (*lg.ADAPT, "scratch") or m["name"] == "univ":
             raise ValueError(f"bad adaptation {m}")
@@ -289,43 +321,77 @@ def main() -> None:
     from omegaconf import OmegaConf
 
     c = OmegaConf.to_container(cfg, resolve=True)
-    train_dirs, test_dirs = workdirs(c["train_states"]), workdirs(c["test_states"])
-    overlap = {w.split("/")[-2] for w in train_dirs} & {w.split("/")[-2] for w in test_dirs}
-    if overlap:
-        raise ValueError(f"images in both the training and the test states: {sorted(overlap)}")
-    print(f"{len(train_dirs)} training states, {len(test_dirs)} test states", flush=True)
+    train_dirs = workdirs(c["train_states"])
+    test_dirs, loo_dirs = workdirs(c.get("test_states") or []), workdirs(c.get("loo_states") or [])
+
+    def stem(w: str) -> str:
+        return w.rstrip("/").split("/")[-2]
+
+    for a, b, what in (
+        (train_dirs, test_dirs, "training and test"),
+        (train_dirs, loo_dirs, "training and loo"),
+        (test_dirs, loo_dirs, "test and loo"),
+    ):
+        overlap = {stem(w) for w in a} & {stem(w) for w in b}
+        if overlap:
+            raise ValueError(f"images in both the {what} states: {sorted(overlap)}")
+    if loo_dirs and c.get("heads_from"):
+        raise ValueError("loo_states train their own heads: no heads_from")
+    folds = [("all", train_dirs + loo_dirs, test_dirs)] if test_dirs else []
+    for wd in loo_dirs:
+        others = [w for w in loo_dirs if stem(w) != stem(wd)]
+        folds.append((f"loo-{stem(wd)}", train_dirs + others, [wd]))
+    print(
+        f"{len(train_dirs)} training states, {len(test_dirs)} test states, "
+        f"{len(loo_dirs)} leave-one-out states",
+        flush=True,
+    )
     run = start_run(c["exp_id"], c["name"], c, job_type="analysis", tags=["dd", "gate"])
-    device = "cuda"
-    total = torch.cuda.get_device_properties(0).total_memory
-    torch.cuda.set_per_process_memory_fraction(min(1.0, float(c["max_gb"]) * 2**30 / total))
+    device = c.get("device", "cuda")  # cpu: small checks while the GPU is busy
+    if device == "cuda":
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1.0, float(c["max_gb"]) * 2**30 / total))
     (run.out_dir / "heads").mkdir(exist_ok=True)
     run.wandb_run.define_metric("train_step")
     run.wandb_run.define_metric("train/*", step_metric="train_step")
-    trained = {}
-    for ref in c["refs"]:
-        if heads_of(ref, c):
-            trained[ref["name"]] = train(ref, c, train_dirs, device, run)
     parts_dir = run.out_dir / "parts"
     parts_dir.mkdir(exist_ok=True)
-    parts = []
-    for i, wd in enumerate(test_dirs):
-        wp = wd.rstrip("/").split("/")
-        part = parts_dir / f"{wp[-2]}_{wp[-1]}.csv"
-        parts.append(part)
-        if part.exists():
-            print(f"[{i + 1}/{len(test_dirs)}] {part.name} already done", flush=True)
+    order = {w: i for i, w in enumerate(train_dirs + loo_dirs)}
+    cache = {} if loo_dirs else None
+    parts, n_test = [], sum(len(f[2]) for f in folds)
+    for fold, fold_train, fold_test in folds:
+        todo = []
+        for wd in fold_test:
+            wp = wd.rstrip("/").split("/")
+            part = parts_dir / f"{wp[-2]}_{wp[-1]}.csv"
+            parts.append(part)
+            if part.exists():
+                print(f"[{len(parts)}/{n_test}] {part.name} already done", flush=True)
+            else:
+                todo.append((len(parts), wd, part))
+        if not todo:
             continue
-        ts = time.time()
-        torch.cuda.reset_peak_memory_stats()
-        rows = test_rows(wd, c, trained, device)
-        pd.DataFrame(rows).to_csv(part.with_suffix(".tmp"), index=False)
-        part.with_suffix(".tmp").replace(part)
-        peak = torch.cuda.max_memory_allocated() / 2**30
-        print(
-            f"[{i + 1}/{len(test_dirs)}] {wp[-2]} {wp[-1]} {time.time() - ts:.0f}s "
-            f"(peak {peak:.2f} GB)",
-            flush=True,
-        )
+        trained = {}
+        for ref in c["refs"]:
+            if heads_of(ref, c):
+                trained[ref["name"]] = train(
+                    ref, c, fold_train, device, run, fold=fold, cache=cache, order=order
+                )
+        for i, wd, part in todo:
+            wp = wd.rstrip("/").split("/")
+            ts = time.time()
+            if device == "cuda":
+                torch.cuda.reset_peak_memory_stats()
+            rows = [r | {"fold": fold} for r in test_rows(wd, c, trained, device)]
+            pd.DataFrame(rows).to_csv(part.with_suffix(".tmp"), index=False)
+            part.with_suffix(".tmp").replace(part)
+            peak = torch.cuda.max_memory_allocated() / 2**30 if device == "cuda" else 0.0
+            print(
+                f"[{i}/{n_test}] {wp[-2]} {wp[-1]} {time.time() - ts:.0f}s (peak {peak:.2f} GB)",
+                flush=True,
+            )
+        del trained
+        torch.cuda.empty_cache()
     text = {"stem": str, "set": str}  # "0828" stays a name
     df = pd.concat([pd.read_csv(p, dtype=text) for p in parts], ignore_index=True)
     out = run.out_dir / "rows.csv"
@@ -335,7 +401,9 @@ def main() -> None:
     run.wandb_run.log({"rows": wandb.Table(dataframe=df)})
     piv = df.pivot_table(index=["stem"], columns=["refs", "head", "mode"], values="d_net_pct")
     print(piv.round(3).to_string(), flush=True)
-    run.finish({"n_train": len(train_dirs), "n_test": len(test_dirs), "rows": str(out)})
+    run.finish(
+        {"n_train": len(train_dirs), "n_test": n_test, "n_loo": len(loo_dirs), "rows": str(out)}
+    )
 
 
 if __name__ == "__main__":
