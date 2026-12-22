@@ -1,0 +1,31 @@
+# E0023 (Kodak dev): the shared head of E0022 (s32 mixr-fc32, trained on the 18 other Kodak
+# images, fixed in the decoder) as the DD of the E0006 fine-tune protocol; candidate settings
+# as the head was trained (cres, T = 4, weight exp), main grids only. Compared with E0006's j0p
+# (summarize_finetune.py outputs/E0006/results.csv outputs/E0023/results.csv) and E0017 / E0020.
+# (docs/experiments/E0023_dd-finetune-universal.md)
+exp_id: E0023
+image_set: kodak
+images: [kodim01, kodim03, kodim08, kodim13, kodim19, kodim23]
+lmbdas: [0.001, 0.004]
+source: "E0001/{set}/{stem}/{lmbda_tag}"   # relative to outputs/
+n_soft: 0
+n_hard: 2000
+lr_hard: 0.0003
+modules: all
+variants:
+  - name: s32-univ         # nothing sent: the head is part of the decoder
+    dd: {alpha: 0.05, gamma: 0.25, rule: search, key: coarse+tmpl, radius: 32, k: 8,
+         refresh: 200, value: cres, weight: exp, T: 4.0, grids: main,
+         head: outputs/E0022/universal/heads/s32_mixr-fc32.pt}
+  - name: s32-univ-bias    # + the head's 4 output biases adapted to the image (4 numbers sent)
+    dd: {alpha: 0.05, gamma: 0.25, rule: search, key: coarse+tmpl, radius: 32, k: 8,
+         refresh: 200, value: cres, weight: exp, T: 4.0, grids: main,
+         head: outputs/E0022/universal/heads/s32_mixr-fc32.pt, head_adapt: bias,
+         param_scale: 20.0}
+  - name: rand8-univ       # control: the shared head of random references (E0022: +0.03%)
+    dd: {alpha: 0.05, gamma: 0.25, rule: random, radius: 32, k: 8, seed: 0,
+         refresh: 200, value: cres, weight: exp, T: 4.0, grids: main,
+         head: outputs/E0022/universal/heads/rand8_mixr-fc32.pt}
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
