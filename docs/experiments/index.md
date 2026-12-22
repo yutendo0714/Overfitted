@@ -22,3 +22,4 @@
 | [E0013](E0013_dd-highselfsim-large.md) | 2026-12-22 | P01 | 細部の自己相似度が極端に高い/低い大きい自然画像 (CLIC2020 pro valid・DIV2K valid) で DD の fine-tune 対: 効果は Kodak の最良を超えるか | planned | - |
 | [E0014](E0014_dd-gated-headroom.md) | 2026-12-22 | P01 | H-G: 候補の一致度・key 距離で α に門をかけた DD 混合の余地 (固定潜在、学習なし) | done | 門は効かない。辞書はどの区間でも弱い第二の候補 (多数派の当たり ≤ 26%、最良 α ≤ 0.19)。上限でも +0.02 pt |
 | [E0015](E0015_dd-finetune-controls.md) | 2026-12-22 | P01 | DD fine-tune の対照: ランダム参照 (rand8) と辞書なしの 2 スケール混合 (self) で、利得の出どころを分ける | running | - |
+| [E0016](E0016_nn-code-redundancy.md) | 2026-12-22 | P01 | ネットワークのパラメータの符号化の冗長度: exp-Golomb とエントロピー・適応符号の差 (ボトムアップ) | planned | - |
