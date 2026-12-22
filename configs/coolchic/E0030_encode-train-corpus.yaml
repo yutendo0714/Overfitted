@@ -10,3 +10,70 @@ extra_args: []
 n_workers: 4
 threads_per_job: 4
 wandb_mode: null
+# encode order = E0031's nested order (a stratified random order, seed 0: every block of 16
+# has 4 of each of div2k/clic x ds/crop), so that its first subsets are ready first
+images:
+  - clic-steven-lewis-555-ds
+  - div2k-0076-crop
+  - div2k-0723-crop
+  - div2k-0289-ds
+  - clic-ricardo-gomez-angel-180819-crop
+  - clic-charles-forerunner-378-crop
+  - clic-delfi-de-la-rua-85106-ds
+  - clic-leeroy-653-ds
+  - div2k-0774-crop
+  - clic-verne-ho-26451-crop
+  - div2k-0431-ds
+  - div2k-0098-crop
+  - div2k-0266-ds
+  - clic-jon-flobrant-32821-crop
+  - div2k-0517-ds
+  - clic-picseli-6726-ds
+  - clic-charles-s-524-crop
+  - clic-andre-spieker-238-ds
+  - div2k-0415-ds
+  - clic-dmitrii-medvedev-100580-crop
+  - div2k-0701-crop
+  - div2k-0748-crop
+  - clic-modestas-urbonas-14752-crop
+  - clic-paul-jarvis-19-ds
+  - clic-karl-fredrickson-35017-ds
+  - div2k-0777-ds
+  - div2k-0151-crop
+  - div2k-0311-ds
+  - div2k-0143-ds
+  - clic-joschko-hammermann-2224-ds
+  - div2k-0102-crop
+  - clic-rowan-heuvel-20502-crop
+  - div2k-0042-ds
+  - div2k-0395-ds
+  - clic-jean-lakosnyk-1325-ds
+  - div2k-0144-crop
+  - div2k-0339-crop
+  - clic-morgan-sessions-6255-ds
+  - div2k-0617-crop
+  - clic-luke-chesser-49-crop
+  - clic-tim-marshall-140945-ds
+  - clic-thomas-tixtaaz-119880-ds
+  - div2k-0598-ds
+  - clic-tony-webster-97532-crop
+  - div2k-0489-ds
+  - clic-ivan-chen-37378-crop
+  - clic-matt-benson-7409-crop
+  - div2k-0484-crop
+  - clic-ben-dumond-13830-crop
+  - clic-london-scout-27290-crop
+  - clic-stefan-kunze-16862-ds
+  - clic-noel-lopez-170-ds
+  - div2k-0318-crop
+  - clic-yair-hazout-245-crop
+  - div2k-0498-ds
+  - clic-delfi-de-la-rua-23324-ds
+  - div2k-0257-crop
+  - clic-skyler-smith-25745-crop
+  - div2k-0224-ds
+  - clic-caryle-barton-56255-ds
+  - div2k-0546-crop
+  - div2k-0634-crop
+  - div2k-0524-ds
+  - div2k-0367-ds
