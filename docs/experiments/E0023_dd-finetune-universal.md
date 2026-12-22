@@ -5,11 +5,11 @@
 | ID | E0023 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | running |
+| 状態 | done |
 | wandb | [group E0023](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0023) |
 | コード | commit `d80b414` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0023_dd-finetune-universal-kodak.yaml`](../../configs/coolchic/E0023_dd-finetune-universal-kodak.yaml)、大きい画像は `-div2k.yaml`・`-clic.yaml` |
-| コマンド | `python scripts/coolchic/finetune_batch.py configs/coolchic/E0023_dd-finetune-universal-kodak.yaml` (tmux の `E0023-kodak`、19:59 開始) |
+| コマンド | `python scripts/coolchic/finetune_batch.py configs/coolchic/E0023_dd-finetune-universal-kodak.yaml` (tmux の `E0023-kodak`、19:59 開始)。大きい画像は `-div2k.yaml` と `-clic.yaml` を続けて (tmux の `E0023-large`、22:37〜03:04) |
 | 出力 | `outputs/E0023/results.csv` |
 
 ## 目的・仮説
@@ -87,7 +87,27 @@ s32-univ −0.218 (8/12)、s32-univ-bias −0.253 (10/12)、rand8-univ −0.069 
 
 ### 大きい画像 (E0013 の 6 枚、λ=1e-3)
 
-走行中 (tmux の `E0023-large`、22:37 開始)。
+`python scripts/coolchic/summarize_finetune.py outputs/E0013/results.csv outputs/E0023/results.csv`。
+基準は E0013 の j0p (DD なしで同じ手順)。所要は 6 時間 27 分 (2 並列、他のジョブと GPU を分けて。1 本 21〜24 分)。
+
+float のネットワーク、j0p との差 [pt of J]。固定潜在は E0022 の共有ヘッドの主潜在のビットの変化 [%]、比は fine-tune の観測 ÷ 固定潜在からの予測 (固定潜在 × 主潜在が J に占める割合、`scripts/dd/fixed_vs_finetune.py`)。
+
+| 画像 | s32-univ (送るものなし) | s32-univ-bias (bias 4 個) | s32-learn (E0013、画像ごとに学習) | 固定潜在 | 比 |
+|---|---|---|---|---|---|
+| 0828 | **−0.942** | −1.128 | −0.423 | −1.712 | 1.04 |
+| 0845 | −0.559 | −0.689 | **−0.627** | −1.184 | 1.04 |
+| 0892 | **−0.368** | −0.389 | −0.119 | −0.595 | 1.09 |
+| vita-vilcina-3055 | **−0.772** | −0.820 | −0.602 | −1.211 | 1.04 |
+| 0829 | **−0.131** | −0.133 | −0.105 | −0.281 | 1.13 |
+| casey-fyfe-999 | **−0.040** | −0.041 | −0.037 | −0.210 | 1.12 |
+| 平均 | −0.469 (6/6) | −0.533 (6/6) | −0.319 (6/6) | | |
+
+太字は、送るもののない s32-univ と画像ごとに学習する s32-learn のうち良いほう。
+
+- 量子化と RDOQ のあと: s32-univ −0.471 (6/6)、s32-univ-bias −0.527 (6/6)。float とほぼ同じ。
+- ARM だけで符号化したときの悪化: s32-univ +0.026、s32-univ-bias +2.17 pt。
+- 主潜在が J に占める割合は 0.17 (casey) 〜 0.61 (vita)。
+- wandb: group E0023 の大きい画像の run (`0mqug259` など 12 本)。
 
 ## 考察
 
@@ -104,7 +124,19 @@ s32-univ −0.218 (8/12)、s32-univ-bias −0.253 (10/12)、rand8-univ −0.069 
   DD をデコーダに必ず入れるので実害はないが、共適応の程度を示している。
 - 量子化のあとも順位は保たれる (s32-univ −0.218、s32-shared −0.113、rand8 −0.069)。雑音が大きいので、勝ち数は float より少ない。
 
+### 大きい画像
+
+- **送るもののない共有ヘッドが、大きい画像でも効く。** s32-univ は 6/6 枚で j0p に勝ち、平均 −0.469 pt、0828 では −0.942 pt だった。
+  画像ごとに 30 個を学習して送る s32-learn (E0013、−0.319) を 5/6 枚で上回った。下回ったのは 0845 (−0.559 対 −0.627) だけだった。
+  - E0018 で「固定潜在の余地は画像次第」とした差 (0828 と 0892) は、fine-tune でもそのまま残る。
+- **固定潜在からの予測は、大きい画像でも成り立つ。** 比は 1.04〜1.13 で、6 枚とも 1 より大きい。
+  Kodak (1.08〜1.39) より共適応の上乗せが小さい。主潜在の記号が多く、潜在を DD に合わせて動かす余地が相対的に小さいためと考える。
+  18 状態 (Kodak 12 + 大きい 6) で、観測の和 ÷ 予測の和は 1.10。
+- **bias の適応は、大きい画像では効く。** s32-univ-bias − s32-univ は平均 −0.064 pt で、0828 −0.186、0845 −0.130 と大きい。
+  40 ビットは大きい画像では無視できる。Kodak では効かなかった (−0.002) ので、E0027 の「適応が元を取るのは大きい自己相似の画像だけ」と合う。
+  ARM だけで符号化したときの悪化は +2.2 pt と大きく、ARM がヘッドの補正を前提に共適応している (Kodak と同じ)。
+
 ## 次のアクション
 
-- 大きい画像の結果 (E0023-large) を待って追記する。
+- 大きい画像の結果を追記した (上)。
 - P02 の候補: s8-tmpl-fb の共有ヘッド (探索の費用は 1/45、固定潜在では s32 より良い) で同じ fine-tune をする。dd_patch はフィードバックに対応済み (kodim08、60 itr で dJ −0.711%。s32 のヘッドでは −0.581%)。

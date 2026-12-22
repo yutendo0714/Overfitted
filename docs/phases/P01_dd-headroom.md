@@ -44,7 +44,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0020](../experiments/E0020_dd-finetune-featgate.md) | fine-tune の DD に特徴量の門を入れる | H-FG。Kodak 4/36 で止め、E0033 のあとに再開 |
 | [E0021](../experiments/E0021_dictionary-structure.md) | Gate B: 辞書の混合とパラメトリックな対照 (同じ入力) | Q2: 構造に価値はない (mixr ≈ param2)。価値は参照の情報 |
 | [E0022](../experiments/E0022_universal-head.md) | 画像をまたいで共有するヘッド (他の画像で学習、デコーダに固定) | 転移する。Kodak で費用ゼロ −0.38% (画像ごとの最良の正味の約 2 倍)、大きい画像で画像ごとの 79% |
-| [E0023](../experiments/E0023_dd-finetune-universal.md) | 共有ヘッドを fine-tune の DD に入れる | Kodak は送るものなしで −0.21 pt (12/12)。固定潜在からの予測の 1.1 倍。大きい画像は走行中 (0828 −0.94 pt) |
+| [E0023](../experiments/E0023_dd-finetune-universal.md) | 共有ヘッドを fine-tune の DD に入れる | Kodak は送るものなしで −0.21 pt (12/12)、大きい 6 枚 −0.47 pt (6/6)。固定潜在からの予測の 1.1 倍 |
 | [E0024](../experiments/E0024_search-cost.md) | 候補探索の計算量と利得 (半径、key) | s8-tmpl で Cool-chic の 0.4 倍の費用、s32 の 83〜88% |
 | [E0025](../experiments/E0025_hash-search.md) | 完全一致のハッシュ探索 | 不支持。s8-tmpl の約半分。近くのだいたいの一致が効く |
 | [E0026](../experiments/E0026_causal-feedback.md) | 因果的なフィードバック (近くの当たりの率) | 小さいが一貫して効く。seed 3 本で fc8 は Kodak −0.085、大きい 4 枚 −0.152 pt (35/36) |
