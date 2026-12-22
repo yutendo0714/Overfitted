@@ -1,7 +1,8 @@
 # E0031: the shared head with more training images (fixed latents). Kodak's 18 training states
 # plus E0030's 64 (DIV2K / CLIC train, 768x512), added in E0030's stratified random order; nested
-# subsets n18 / n34 / n50 / n82, corpus-only c18 / c64, and n18 at E0026's 131072 symbols per
-# state (this experiment uses 65536 to fit 82 states in memory). s8-tmpl-fb (E0026) with the
+# subsets n18 / n34 / n50 / n82 and corpus-only c18 / c64, each with seeds 0 / 1 / 2 (E0032: the
+# seed noise of a shared head is 0.01-0.06 pt). 65536 symbols per state (E0026 / E0032: 131072) to
+# fit 82 states in memory; E0032's three seeds are n18 at 131072. s8-tmpl-fb (E0026) with the
 # per-candidate inputs (E0032); fc8 / fc32 / fc64, with and without them. This file: n82.
 # (docs/experiments/E0031_corpus-head.md, scripts/dd/universal_head.py)
 exp_id: E0031
