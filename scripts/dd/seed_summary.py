@@ -11,6 +11,14 @@ the other large ones), the mean of the metric over the group's states is taken p
 the mean and sd over the seeds. --pair A:B: A - B per seed (paired by seed: the same training
 subsets), with its mean, sd and the per-seed values, and the wins of A over all states x seeds.
 Metric in % of the main-latent ARM bits (negative: fewer bits than the ARM).
+
+    python scripts/dd/seed_summary.py --sparse outputs/E0036/eval/rows.csv --rule "tmpl&b>-3" \
+        [--pair gated_fc8:dense_fc8 ...]
+
+--sparse: one rows.csv of scripts/dd/sparse_dd.py whose heads are named <kind>-s<seed>_<size>
+(E0036 / E0037); the metric is minus the bits saved under the gate --rule (saved_pct x
+gain_kept, negative: fewer bits), the heads are <kind>_<size> and the seeds s<seed>; with the
+mean fraction of the symbols the gate keeps.
 """
 
 import argparse
@@ -40,6 +48,21 @@ def load(runs: list[str], mode: str) -> pd.DataFrame:
     return df
 
 
+def load_sparse(path: str, rule: str) -> pd.DataFrame:
+    d = pd.read_csv(path, dtype={"stem": str, "set": str})
+    d = d[d["rule"] == rule].copy()
+    if d.empty:
+        raise ValueError(f"no rows of the rule {rule!r} in {path}")
+    parsed = d["head"].str.extract(r"^(?P<kind>.+)-(?P<seed>s\d+)_(?P<size>.+)$")
+    if parsed.isna().any().any():
+        raise ValueError("sparse heads must be named <kind>-s<seed>_<size>")
+    d["key"] = parsed["kind"] + "_" + parsed["size"]
+    d["seed"] = parsed["seed"]
+    d["gated"] = -d["saved_pct"] * d["gain_kept"]
+    d["group"] = [group_of(s) for s in d["stem"]]
+    return d
+
+
 def fmt(xs: list[float]) -> str:
     sd = st.stdev(xs) if len(xs) > 1 else float("nan")
     return f"{st.mean(xs):+.3f} ± {sd:.3f}"
@@ -47,12 +70,19 @@ def fmt(xs: list[float]) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("runs", nargs="+", help="label=rows.csv, one per seed")
+    ap.add_argument("runs", nargs="*", help="label=rows.csv, one per seed")
     ap.add_argument("--mode", default="univ")
     ap.add_argument("--metric", default="d_net_pct")
     ap.add_argument("--pair", action="append", default=[], help="A:B as refs/head")
+    ap.add_argument("--sparse", help="a rows.csv of sparse_dd.py instead of the runs")
+    ap.add_argument("--rule", default="tmpl&b>-3", help="the gate (with --sparse)")
     args = ap.parse_args()
-    df = load(args.runs, args.mode)
+    if args.sparse:
+        df, args.metric, args.mode = load_sparse(args.sparse, args.rule), "gated", args.rule
+        kept = df.groupby("group")["kept"].mean()
+        print("kept fraction: " + ", ".join(f"{g} {kept[g]:.3f}" for g in GROUPS if g in kept))
+    else:
+        df = load(args.runs, args.mode)
     seeds = list(dict.fromkeys(df["seed"]))
     gm = df.groupby(["key", "group", "seed"])[args.metric].mean()
     print(f"{args.metric} ({args.mode}), mean ± sd over seeds {seeds} of the group means")
