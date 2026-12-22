@@ -320,10 +320,21 @@ def main() -> None:
         models[spec["name"]] = (spec, m)
     del train
     rows = []
+    out = run.out_dir / "rows.csv"
     for k, wd in enumerate(test_dirs):
         ts = time.time()
         d = arm_inputs(wd)
         meta = d["meta"]
+        if d["n_grids"] != shape["n_grids"] or list(d["n_ifce_in"]) != list(shape["n_ifce_in"]):
+            # e.g. a 2K image: 12 latent grids, IFCE inputs 11/10/9 (Kodak: 10 grids, 9/8/7);
+            # the shared ARM's IFCE and grid one-hot do not fit
+            print(
+                f"[{k + 1}/{len(test_dirs)}] {meta['stem']} {meta['tag']}: skipped, "
+                f"{d['n_grids']} grids, IFCE inputs {d['n_ifce_in']} (trained on "
+                f"{shape['n_grids']}, {shape['n_ifce_in']})",
+                flush=True,
+            )
+            continue
         own = float(d["own_bits"].sum())
         base = meta | {"n_symbols": d["y"].numel(), "own_bits": own}
 
@@ -394,8 +405,8 @@ def main() -> None:
             + f" {time.time() - ts:.0f}s",
             flush=True,
         )
+        pd.DataFrame(rows).to_csv(out, index=False)  # after every state: a crash keeps the rest
     df = pd.DataFrame(rows)
-    out = run.out_dir / "rows.csv"
     df.to_csv(out, index=False)
     import wandb
 
