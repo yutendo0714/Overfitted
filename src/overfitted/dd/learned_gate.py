@@ -392,6 +392,28 @@ def output_bias(model: nn.Module) -> nn.Parameter:
     return (net if isinstance(net, nn.Linear) else net[-1]).bias
 
 
+ADAPT = ("bias", "biases", "last", "all")
+
+
+def adapt_params(model: nn.Module, which: str) -> list[nn.Parameter]:
+    """The parameters of a shared head that one image adapts and pays for (E0027).
+    bias: the last layer's bias (E0022); biases: every bias (BitFit); last: the last layer;
+    all: every parameter. A Gate "single" has only its bias."""
+    net = getattr(model, "net", None)
+    if which == "all" or net is None:
+        if which not in ADAPT:
+            raise ValueError(f"unknown adaptation {which!r}")
+        return list(model.parameters())
+    last = net if isinstance(net, nn.Linear) else net[-1]
+    if which == "bias":
+        return [last.bias]
+    if which == "biases":
+        return [p for n, p in model.named_parameters() if n.endswith("bias")]
+    if which == "last":
+        return [last.weight, last.bias]
+    raise ValueError(f"unknown adaptation {which!r}")
+
+
 def total_bits(s: Symbols, model: nn.Module, chunk: int = 2**20) -> float:
     with torch.no_grad():
         tot = 0.0

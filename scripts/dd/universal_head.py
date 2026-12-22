@@ -10,12 +10,15 @@ then it can be a fixed part of the decoder, like the Laplace, and costs nothing.
 
 1. For every reference rule, the symbols of the training states (a random subset of each) are
    pooled, and every head of that rule is fitted on the pool (Adam, cosine).
-2. Every test state is scored with the shared heads as they are ("univ"), and after adapting only
-   the bias of the last layer on the image ("univ+bias", paid at bits_per_param per bias).
+2. Every test state is scored with the shared heads as they are ("univ"), and after adapting some
+   of their parameters to the image (cfg "adapt", paid at bits_per_param per adapted parameter).
+   Default: only the bias of the last layer ("univ+bias", E0022). E0027 adds every bias, the last
+   layer and all the parameters (learned_gate.adapt_params), and "scratch": a head of the same
+   spec fitted on the image alone from its usual start (E0021's per-image head, all paid).
 One row per (state, references, head, mode) to outputs/<exp_id>/<name>/rows.csv (parts/ per test
 state); the heads go to heads/<refs>_<head>.pt, training curves and in-sample gains to wandb.
-cfg "heads_from": the name of an earlier run of the experiment whose heads are evaluated on
-other test states (no training; e.g. other lambdas).
+cfg "heads_from": an earlier run whose heads are evaluated on other test states (no training):
+its name in this experiment (e.g. other lambdas) or "<exp_id>/<name>" of another experiment.
 """
 
 import argparse
@@ -83,6 +86,11 @@ def heads_of(ref: dict, cfg: dict) -> list[dict]:
     return [h for h in cfg["heads"] if ref["name"] in h["refs"]]
 
 
+def _no_refs(spec: dict) -> dict:
+    """A head's spec without the list of references it was trained for."""
+    return {k: v for k, v in spec.items() if k != "refs"}
+
+
 def load_heads(ref: dict, cfg: dict, heads_dir: Path, device: str) -> dict | None:
     """The heads of `ref` saved by an earlier run (None unless all of them are there)."""
     out = {}
@@ -91,8 +99,13 @@ def load_heads(ref: dict, cfg: dict, heads_dir: Path, device: str) -> dict | Non
         if not f.exists():
             return None
         ck = torch.load(f, map_location=device)
-        if ck["spec"] != spec:
+        if _no_refs(ck["spec"]) != _no_refs(spec):
             raise ValueError(f"{f} was trained with another spec: {ck['spec']}")
+        if ck["ref"] != ref:
+            raise ValueError(f"{f} was trained with other references: {ck['ref']}")
+        other = {k: (v, cfg[k]) for k, v in ck["cfg"].items() if v != cfg[k]}
+        if other:
+            raise ValueError(f"{f} was trained with other settings (saved, here): {other}")
         model = lg.make_head(
             spec, ck["n_in"], alpha0=float(cfg["alpha0"]), g0=float(cfg["gamma0"])
         ).to(device)
@@ -103,9 +116,14 @@ def load_heads(ref: dict, cfg: dict, heads_dir: Path, device: str) -> dict | Non
 
 def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict:
     """Shared heads of the reference rule `ref`, fitted on the pooled training states
-    (or those of the run cfg["heads_from"] of the same experiment: evaluation only)."""
+    (or those of the run cfg["heads_from"]: evaluation only)."""
     src = cfg.get("heads_from")
-    heads_dir = run.out_dir / "heads" if not src else run.out_dir.parent / src / "heads"
+    if not src:
+        heads_dir = run.out_dir / "heads"
+    elif "/" in src:  # "<exp_id>/<name>"
+        heads_dir = run.out_dir.parent.parent / src / "heads"
+    else:
+        heads_dir = run.out_dir.parent / src / "heads"
     done = load_heads(ref, cfg, heads_dir, device)
     if done is not None:
         print(f"  {ref['name']}: heads from {heads_dir}", flush=True)
@@ -176,6 +194,49 @@ def train(ref: dict, cfg: dict, train_dirs: list[str], device: str, run) -> dict
     return heads
 
 
+def adapt_modes(cfg: dict) -> list[dict]:
+    """cfg "adapt": [{name, params: bias | biases | last | all | scratch, lr, steps}];
+    default (E0022): the last layer's bias, adapt_lr, adapt_steps."""
+    modes = cfg.get("adapt") or [
+        {
+            "name": "univ+bias",
+            "params": "bias",
+            "lr": cfg["adapt_lr"],
+            "steps": cfg["adapt_steps"],
+        }
+    ]
+    for m in modes:
+        if m["params"] not in (*lg.ADAPT, "scratch") or m["name"] == "univ":
+            raise ValueError(f"bad adaptation {m}")
+    return modes
+
+
+def adapted(sh: lg.Symbols, spec: dict, shared, mode: dict, cfg: dict, device: str):
+    """The head fitted on one image for `mode` and its number of paid parameters."""
+    if mode["params"] == "scratch":
+        torch.manual_seed(int(cfg["seed"]))
+        model = lg.make_head(
+            spec, sh.x.shape[1], alpha0=float(cfg["alpha0"]), g0=float(cfg["gamma0"])
+        ).to(device)
+        params = list(model.parameters())
+    else:
+        model = copy.deepcopy(shared).train()
+        for p in model.parameters():
+            p.requires_grad_(False)
+        params = lg.adapt_params(model, mode["params"])
+        for p in params:
+            p.requires_grad_(True)
+    lg.fit(
+        sh,
+        model,
+        steps=int(mode["steps"]),
+        lr=float(mode["lr"]),
+        batch=int(cfg["batch"]),
+        params=params,
+    )
+    return model, sum(p.numel() for p in params)
+
+
 def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
     grids, meta = load(wd, cfg, device)
     arm_bits = meta["arm_bits"]
@@ -187,23 +248,12 @@ def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
         s = collect(grids, ref, cfg)
         for name, (spec, shared, d_train) in trained[ref["name"]].items():
             sh, _ = lg.head_symbols(s, spec, all_names(ref))
-            univ = lg.total_bits(sh, shared)
-            model = copy.deepcopy(shared).train()
-            for p in model.parameters():
-                p.requires_grad_(False)
-            bias = lg.output_bias(model)
-            bias.requires_grad_(True)
-            lg.fit(
-                sh,
-                model,
-                steps=int(cfg["adapt_steps"]),
-                lr=float(cfg["adapt_lr"]),
-                batch=int(cfg["batch"]),
-                params=[bias],
-            )
-            adapted = lg.total_bits(sh, model)
-            n_bias = bias.numel()
-            for mode, mix, n_paid in (("univ", univ, 0), ("univ+bias", adapted, n_bias)):
+            scores = [("univ", lg.total_bits(sh, shared), 0)]
+            for mode in adapt_modes(cfg):
+                model, n_paid = adapted(sh, spec, shared, mode, cfg, device)
+                scores.append((mode["name"], lg.total_bits(sh, model), n_paid))
+                del model
+            for mode, mix, n_paid in scores:
                 cost = n_paid * float(cfg["bits_per_param"])
                 rows.append(
                     {
@@ -221,12 +271,9 @@ def test_rows(wd: str, cfg: dict, trained: dict, device: str) -> list[dict]:
                         "d_train_pct": d_train,
                     }
                 )
-            print(
-                f"  {meta['stem']:>18} {ref['name']:>6} {name:>12} "
-                f"univ={rows[-2]['d_pct']:+.3f}% +bias={rows[-1]['d_net_pct']:+.3f}% (net)",
-                flush=True,
-            )
-            del sh, model
+            shown = " ".join(f"{r['mode']}={r['d_net_pct']:+.3f}%" for r in rows[-len(scores) :])
+            print(f"  {meta['stem']:>18} {ref['name']:>6} {name:>12} {shown} (net)", flush=True)
+            del sh
         print(f"  {ref['name']} {time.time() - t0:.0f}s", flush=True)
         del s
         torch.cuda.empty_cache()

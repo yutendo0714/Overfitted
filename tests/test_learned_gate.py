@@ -149,6 +149,28 @@ def test_bias_only_adaptation(grids, head):
     assert changed == ["net.2.bias"]
 
 
+@pytest.mark.parametrize("head", ["mixr", "param2"])
+def test_adapt_params(grids, head):
+    s = lg.collect(grids, RULE, value="raw", T=1.0)
+    spec = {"head": head, "kind": "mlp", "hidden": 4, "cands": True}
+    sh, _ = lg.head_symbols(s, spec, lg.FEATURES_DICT)
+    model = lg.make_head(spec, sh.x.shape[1])
+    n_out = 4 if head == "mixr" else 5
+    count = {w: sum(p.numel() for p in lg.adapt_params(model, w)) for w in lg.ADAPT}
+    assert count == {
+        "bias": n_out,
+        "biases": 4 + n_out,
+        "last": 4 * n_out + n_out,
+        "all": model.n_params(),
+    }
+    single = lg.make_head({"head": "mix", "kind": "single"}, sh.x.shape[1])
+    assert all(lg.adapt_params(single, w) == [single.bias] for w in lg.ADAPT)
+    with pytest.raises(ValueError):
+        lg.adapt_params(model, "first")
+    with pytest.raises(ValueError):
+        lg.adapt_params(single, "first")
+
+
 @pytest.mark.parametrize("r", [1, 2, 5])
 def test_causal_box_sum(r):
     g = torch.Generator().manual_seed(r)
