@@ -57,36 +57,58 @@ class Symbols:
         return self.t.numel()
 
 
-def features(gi: GridInputs, ctr: Tensor | None, w: Tensor | None, dist: Tensor | None) -> Tensor:
-    """[H*W, F] features of one grid (FEATURES_DICT with candidates, else FEATURES_SELF)."""
-    mu, b = gi.mu, gi.b
+def gate_features(
+    mu: Tensor,
+    b: Tensor,
+    ctr: Tensor | None,
+    w: Tensor | None,
+    dist: Tensor | None,
+    level: float,
+    names=None,
+) -> Tensor:
+    """[F, ...] decoder-side features of the symbols with ARM (mu, b) [...] and candidate centres,
+    normalised weights and distances [K, ...] (None: no dictionary, FEATURES_SELF), in the order
+    of FEATURES_DICT / FEATURES_SELF restricted to `names`. Shared by the fixed-latent analysis
+    (E0019) and the fine-tuned DD (coolchic.dd_patch, cfg "gate_features")."""
     log2_b = torch.log2(b).clamp(-8, 8) / 4
     frac = 2 * (mu - torch.round(mu)).abs()
-    level = torch.full_like(mu, gi.grid.index / 10)
+    lev = torch.full_like(mu, level)
     if ctr is None:
-        return torch.stack([log2_b, frac, level], -1).flatten(0, 1)
-    off = (ctr - mu[None]) / b[None]  # [K, H, W] candidate centres relative to the ARM
-    mean = (w * off).sum(0)
-    spread = torch.sqrt((w * (off - mean[None]) ** 2).sum(0) + 1e-8)
-    top = w.argmax(0, keepdim=True)
-    c1 = torch.gather(ctr, 0, top)[0]
-    r1 = torch.round(c1)
-    agree = (w * (torch.round(ctr) == r1[None])).sum(0)
-    same = (r1 == torch.round(mu)).float()
-    top_off = (r1 - torch.round(mu)).abs().clamp_max(3) / 3
-    d1 = torch.gather(dist, 0, top)[0]
-    d1 = torch.where(torch.isfinite(d1), d1, torch.zeros_like(d1))  # search: inf = no candidate
-    has = (w.sum(0) > 0).float()
-    cand = [  # zero where the symbol has no candidate
-        mean.clamp(-4, 4) / 2,
-        spread.clamp_max(8) / 2,
-        agree,
-        same,
-        top_off,
-        torch.log1p(d1.clamp_min(0)) / 4,
-    ]
-    feats = [log2_b, frac, *(f * has for f in cand), has, level]
-    return torch.stack(feats, -1).flatten(0, 1)
+        out = dict(zip(FEATURES_SELF, (log2_b, frac, lev), strict=True))
+    else:
+        off = (ctr - mu[None]) / b[None]  # [K, ...] candidate centres relative to the ARM
+        mean = (w * off).sum(0)
+        spread = torch.sqrt((w * (off - mean[None]) ** 2).sum(0) + 1e-8)
+        top = w.argmax(0, keepdim=True)
+        r1 = torch.round(torch.gather(ctr, 0, top)[0])
+        agree = (w * (torch.round(ctr) == r1[None])).sum(0)
+        same = (r1 == torch.round(mu)).float()
+        top_off = (r1 - torch.round(mu)).abs().clamp_max(3) / 3
+        d1 = torch.gather(dist, 0, top)[0]
+        d1 = torch.where(torch.isfinite(d1), d1, torch.zeros_like(d1))  # search: inf = none
+        has = (w.sum(0) > 0).to(mu.dtype)
+        cand = {  # zero where the symbol has no candidate
+            "mean_off": mean.clamp(-4, 4) / 2,
+            "spread": spread.clamp_max(8) / 2,
+            "agree": agree,
+            "same": same,
+            "top_off": top_off,
+            "log_dist": torch.log1p(d1.clamp_min(0)) / 4,
+        }
+        out = {"log2_b": log2_b, "frac_mu": frac, **{k: v * has for k, v in cand.items()}}
+        out |= {"has": has, "level": lev}
+    order = FEATURES_SELF if ctr is None else FEATURES_DICT
+    names = order if names is None else names
+    unknown = set(names) - set(order)
+    if unknown:
+        raise ValueError(f"unknown gate features {sorted(unknown)}")
+    return torch.stack([out[k] for k in order if k in names])
+
+
+def features(gi: GridInputs, ctr: Tensor | None, w: Tensor | None, dist: Tensor | None) -> Tensor:
+    """[H*W, F] features of one grid (FEATURES_DICT with candidates, else FEATURES_SELF)."""
+    f = gate_features(gi.mu, gi.b, ctr, w, dist, gi.grid.index / 10)
+    return f.flatten(1).T
 
 
 def collect(

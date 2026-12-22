@@ -150,3 +150,43 @@ def test_shared_parameters(grids):
     assert shared.alpha_logit.grad.abs().sum() > 0
     summary = shared.summary()
     assert len(summary["alpha"]) == len(sizes) == len(summary["slope"]) == len(summary["gamma"])
+
+
+@pytest.mark.parametrize("rule", ["search", "self"])
+def test_feature_gate_starts_at_the_plain_gate(grids, rule):
+    """gate_features: zero coefficients = the plain gate; the coefficients get gradients."""
+    sizes, x, mu, scale = grids
+    base = CFG | {
+        "rule": rule,
+        "k": 4,
+        "key": "tmpl",
+        "refresh": 1,
+        "value": "cres",
+        "learn": ["alpha", "gate", "gamma"],
+        "param_scale": 10.0,
+        "shared": True,
+    }
+    names = ["log2_b", "frac_mu", "level"] if rule == "self" else ["spread", "agree", "log_dist"]
+    dd_patch.CONFIG = base
+    dd_patch._CACHE.clear()
+    dd_patch._ACTIVE = dd_patch.DDParams(dd_patch._n_candidates(sizes, base), base)
+    plain = dd_patch.dd_compute_rate(x, mu, scale)
+    cfg = base | {"learn": [*base["learn"], "features"], "gate_features": names}
+    dd_patch.CONFIG = cfg
+    dd_patch._CACHE.clear()
+    prm = dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
+    assert prm.feat_a.shape == (1, 3)
+    dd_patch._ACTIVE = prm
+    rate = dd_patch.dd_compute_rate(x, mu, scale)
+    assert torch.allclose(plain, rate, atol=1e-6)
+    rate.sum().backward()
+    assert prm.feat_a.grad.abs().sum() > 0 and prm.feat_g.grad.abs().sum() > 0
+    summary = prm.summary()
+    assert summary["gate_features"] == names and len(summary["feat_alpha"]) == len(sizes)
+
+
+def test_feature_gate_config_is_checked():
+    with pytest.raises(ValueError):
+        dd_patch.DDParams([4, 4], {"alpha": 0.1, "gamma": 0.5, "learn": ["features"]})
+    with pytest.raises(ValueError):  # the window rule has no candidate distances
+        dd_patch.enable({"alpha": 0.1, "gamma": 0.5, "gate_features": ["log_dist"]})

@@ -41,6 +41,11 @@ Learnable mixture (hypothesis H-D): cfg["learn"] lists which of
     gamma    per-grid component width       gamma_i = gamma0 exp(g_i)
     weights  per-grid logits added to the candidate log-weights (per offset for the window
              rule, per rank for the search rule)
+    features per-grid (or shared) coefficients of decoder-side features x of the candidate set
+             (cfg["gate_features"], names of overfitted.dd.learned_gate.FEATURES_DICT, e.g.
+             log_dist, spread; FEATURES_SELF for the self rule; not for the window rule) in the
+             mixture weight and the width (E0019):
+             alpha_i = sigmoid(... + c_i . x),  gamma_i = gamma0 exp(g_i + clip(e_i . x, +-4))
 are trained with the rest of the encoder (cfg["param_scale"] multiplies the raw parameters, i.e.
 scales their effective step size). cfg["shared"] = true uses one alpha / slope / gamma for all
 grids (3 numbers to send instead of 3 per grid; E0017). They live in a `dd` sub-module
@@ -66,7 +71,7 @@ CONFIG: dict | None = None
 _SIZES: list[tuple[int, int]] | None = None
 _ORIGINAL = None
 _ACTIVE: "DDParams | None" = None  # parameters of the encoder whose forward is running
-LEARNABLE = ("alpha", "gate", "gamma", "weights")
+LEARNABLE = ("alpha", "gate", "gamma", "weights", "features")
 
 
 class DDParams(nn.Module):
@@ -93,6 +98,15 @@ class DDParams(nn.Module):
         self._add("alpha_logit", n, "alpha" in learn)
         self._add("alpha_slope", n, "gate" in learn)
         self._add("log_gamma", n, "gamma" in learn)
+        self.feat_names = list(cfg.get("gate_features", []))
+        if ("features" in learn) != bool(self.feat_names):
+            raise ValueError('learn "features" goes with a non-empty cfg["gate_features"]')
+        for name in ("feat_a", "feat_g"):  # coefficients in the alpha logit / the log width
+            t = torch.zeros(n, len(self.feat_names))
+            if "features" in learn:
+                self.register_parameter(name, nn.Parameter(t))
+            else:
+                self.register_buffer(name, t)
         for i, k in enumerate(n_cand):
             if k > 0:
                 self._add(f"w_logit_{i}", k, "weights" in learn)
@@ -107,14 +121,21 @@ class DDParams(nn.Module):
     def _g(self, i: int) -> int:
         return 0 if self.shared else i
 
-    def alpha(self, i: int, scale: Tensor) -> Tensor:
+    def alpha(self, i: int, scale: Tensor, feats: Tensor | None = None) -> Tensor:
         z = self.logit0 + self.scale * self.alpha_logit[self._g(i)]
         if "gate" in self.learn:
             z = z + self.scale * self.alpha_slope[self._g(i)] * torch.log2(scale)
+        if feats is not None and self.feat_names:
+            z = z + self.scale * torch.tensordot(self.feat_a[self._g(i)], feats, dims=1)
         return torch.sigmoid(z)
 
-    def gamma(self, i: int) -> Tensor:
-        return self.gamma0 * torch.exp(self.scale * self.log_gamma[self._g(i)])
+    def gamma(self, i: int, feats: Tensor | None = None) -> Tensor:
+        lg = self.scale * self.log_gamma[self._g(i)]
+        if feats is not None and self.feat_names:
+            lg = lg + (self.scale * torch.tensordot(self.feat_g[self._g(i)], feats, dims=1)).clamp(
+                -4, 4
+            )
+        return self.gamma0 * torch.exp(lg)
 
     def w_logit(self, i: int) -> Tensor | None:
         w = getattr(self, f"w_logit_{i}", None)
@@ -130,6 +151,10 @@ class DDParams(nn.Module):
         }
         if "gate" in self.learn:
             out["slope"] = (s * self.alpha_slope).tolist() * rep
+        if self.feat_names:
+            out["gate_features"] = self.feat_names
+            out["feat_alpha"] = (s * self.feat_a).tolist() * rep
+            out["feat_gamma"] = (s * self.feat_g).tolist() * rep
         if "weights" in self.learn:
             out["w_logit"] = {
                 name.removeprefix("w_logit_"): (s * t).tolist()
@@ -139,12 +164,12 @@ class DDParams(nn.Module):
         return out
 
 
-def _alpha(i: int, scale: Tensor):
-    return float(CONFIG["alpha"]) if _ACTIVE is None else _ACTIVE.alpha(i, scale)
+def _alpha(i: int, scale: Tensor, feats: Tensor | None = None):
+    return float(CONFIG["alpha"]) if _ACTIVE is None else _ACTIVE.alpha(i, scale, feats)
 
 
-def _gamma(i: int):
-    return float(CONFIG["gamma"]) if _ACTIVE is None else _ACTIVE.gamma(i)
+def _gamma(i: int, feats: Tensor | None = None):
+    return float(CONFIG["gamma"]) if _ACTIVE is None else _ACTIVE.gamma(i, feats)
 
 
 def _weights(base_logw: Tensor | None, valid: Tensor, i: int) -> Tensor:
@@ -320,8 +345,17 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
     else:
         base = -dist / float(cfg["T"]) if cfg.get("weight", "uniform") == "exp" else None
         wk = _weights(base, valid, i)
-    p_dict = (wk * _laplace_bin(x_dd[None], centers, _gamma(i) * scale[None])).sum(0)
-    a = torch.where(has, _alpha(i, scale) * torch.ones_like(x), torch.zeros_like(x))
+    feats = None
+    if _ACTIVE is not None and _ACTIVE.feat_names:  # decoder-side gate features (E0019)
+        from ..dd.learned_gate import gate_features
+
+        ctr = None if cfg.get("rule") == "self" else centers.detach()
+        feats = gate_features(
+            mu.detach(), scale.detach(), ctr, wk.detach(), dist, i / 10, _ACTIVE.feat_names
+        )
+    width = (_gamma(i, feats) * scale)[None]
+    p_dict = (wk * _laplace_bin(x_dd[None], centers, width)).sum(0)
+    a = torch.where(has, _alpha(i, scale, feats) * torch.ones_like(x), torch.zeros_like(x))
     p = (1 - a) * p_arm + a * p_dict
     return -torch.log2(torch.clamp_min(p, 2**-16))
 
@@ -376,6 +410,8 @@ def enable(cfg: dict) -> None:
     global CONFIG, _ORIGINAL
     if cfg.get("rule", "window") not in RULES:
         raise ValueError(f"unknown DD rule {cfg.get('rule')!r}, expected one of {RULES}")
+    if cfg.get("gate_features") and cfg.get("rule", "window") == "window":
+        raise ValueError("gate_features need the search, random or self rule")
     import coolchic.component.core.arm as arm_mod
     import coolchic.component.core.coolchic as cc_mod
     import coolchic.nnquant.rdoq as rdoq_mod
