@@ -14,6 +14,7 @@ the states already written to parts/.
 """
 
 import argparse
+import dataclasses
 import glob
 import json
 import time
@@ -44,22 +45,28 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
         t0 = time.time()
         rule = None if ref["rule"] is None else dict(ref["rule"])
         s = lg.collect(grids, rule, value=cfg["value"], T=float(cfg["T"]), seed=int(cfg["seed"]))
+        all_names = lg.FEATURES_SELF if rule is None else lg.FEATURES_DICT
+        sg = None
         for gsp in cfg["gates"]:
+            if gsp.get("refs") and ref["name"] not in gsp["refs"]:
+                continue
+            # a subset of the features (e.g. only the ARM's: the gate of the fine-tuned DD)
+            names = [n for n in all_names if n in gsp.get("features", all_names)]
+            sg = dataclasses.replace(s, x=s.x[:, [all_names.index(n) for n in names]])
             torch.manual_seed(int(cfg["seed"]))
             gate = lg.Gate(
-                s.x.shape[1],
+                len(names),
                 gsp["kind"],
                 hidden=int(gsp.get("hidden", 8)),
                 alpha0=float(cfg["alpha0"]),
                 g0=float(cfg["gamma0"]),
             ).to(device)
-            hist = lg.fit(s, gate, steps=int(cfg["steps"]), lr=float(gsp.get("lr", cfg["lr"])))
-            mix = lg.total_bits(s, gate)
+            hist = lg.fit(sg, gate, steps=int(cfg["steps"]), lr=float(gsp.get("lr", cfg["lr"])))
+            mix = lg.total_bits(sg, gate)
             n_par = gate.n_params()
             cost = 0.0 if gsp.get("free") else n_par * float(cfg["bits_per_param"])
             with torch.no_grad():
-                a, g = gate(s.x[: 2**20])
-            names = lg.FEATURES_SELF if rule is None else lg.FEATURES_DICT
+                a, g = gate(sg.x[: 2**20])
             coef = ""  # the linear gate's weights, to read which features it uses
             if gsp["kind"] == "linear":
                 wb = torch.cat([gate.net.weight, gate.net.bias[:, None]], 1).tolist()
@@ -71,6 +78,7 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
                 **meta,
                 "refs": ref["name"],
                 "gate": gsp["name"],
+                "features": "+".join(names),
                 "n_params": n_par,
                 "free": bool(gsp.get("free", False)),
                 "mix_bits": mix,
@@ -92,7 +100,7 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
                 flush=True,
             )
         print(f"  {ref['name']} {time.time() - t0:.0f}s", flush=True)
-        del s
+        del s, sg
         torch.cuda.empty_cache()
     return rows
 

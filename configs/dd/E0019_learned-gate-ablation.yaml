@@ -1,0 +1,33 @@
+# E0019 (feature ablation): which features does the linear gate on s32 need?
+# lin-arm uses only what the gate of the fine-tuned DD already sees (log2 b, the grid; dd_patch's
+# alpha per grid and slope in log2 b), the others add candidate features to it.
+# (docs/experiments/E0019_learned-gate.md, src/overfitted/dd/learned_gate.py)
+exp_id: E0019
+name: feature-ablation
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+arm: float
+seed: 0
+max_gb: 4.0
+value: cres
+T: 4.0
+alpha0: 0.05
+gamma0: 0.25
+steps: 1000
+lr: 0.02
+bits_per_param: 10
+refs:
+  - {name: s32, rule: {name: s32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}}
+gates:
+  - {name: single, kind: single}
+  - {name: lin-arm, kind: linear, features: [log2_b, frac_mu, level]}
+  - {name: lin-arm-dist, kind: linear, features: [log2_b, frac_mu, level, log_dist, has]}
+  - {name: lin-arm-cand, kind: linear, features: [log2_b, frac_mu, level, spread, agree, same, top_off, mean_off, has]}
+  - {name: lin-all, kind: linear}
