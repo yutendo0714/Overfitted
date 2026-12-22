@@ -101,6 +101,7 @@ Overfitted/
 ├── scripts/               # 実行エントリポイント
 │   ├── activate.sh        #   source して使う: venv + .env + パス変数
 │   ├── setup/             #   環境構築、外部リポジトリ取得
+│   ├── bench/             #   速度計測 (Cool-chic など)
 │   ├── tmux/run.sh        #   tmux ランチャ
 │   ├── new_experiment.py  #   実験記録の作成と ID 採番
 │   └── smoke_test.py      #   環境検証 (E0000)
