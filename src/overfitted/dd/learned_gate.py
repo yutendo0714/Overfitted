@@ -15,6 +15,7 @@ the ARM's mu) the same gate gives a reference-free learned scale mixture (E0015'
 with random candidates it gives the memory-free control of the references.
 """
 
+import dataclasses
 import math
 from dataclasses import dataclass
 
@@ -181,6 +182,10 @@ class Gate(nn.Module):
         out = self.bias.expand(x.shape[0], 2) if self.net is None else self.net(x)
         return torch.sigmoid(out[:, 0]), self.g0 * torch.exp(out[:, 1].clamp(-4, 4))
 
+    def bits(self, s: "Symbols", sl: slice = slice(None)) -> Tensor:
+        a, g = self(s.x[sl])
+        return mixture_bits(s, a, g, sl)
+
     def n_params(self) -> int:
         return sum(p.numel() for p in self.parameters())
 
@@ -194,33 +199,86 @@ def mixture_bits(s: Symbols, alpha: Tensor, gamma: Tensor, sl: slice = slice(Non
     return -torch.log2(p.clamp_min(P_MIN))
 
 
-def total_bits(s: Symbols, gate: Gate, chunk: int = 2**20) -> float:
+class ParamHead(nn.Module):
+    """Parametric control of Gate B (E0021): the same inputs, but no copy of candidate values.
+
+    n_comp 1: L(t; mu + b d, b e^s), a refinement of the ARM's Laplace;
+    n_comp 2: (1 - pi) L(t; mu + b d1, b e^s1) + pi L(t; mu + b d2, b e^s2) with free centres
+    (the MLP must regress where a second mode is; the dictionary puts it on a decoded value).
+    Starts at the ARM (d = s = 0; second component pi0, twice as wide).
+    """
+
+    def __init__(self, n_in: int, kind: str, hidden: int = 8, n_comp: int = 1, pi0: float = 0.05):
+        super().__init__()
+        if n_comp not in (1, 2):
+            raise ValueError("n_comp must be 1 or 2")
+        self.n_comp = n_comp
+        n_out = 2 if n_comp == 1 else 5
+        last = nn.Linear(n_in if kind == "linear" else hidden, n_out)
+        nn.init.zeros_(last.weight)
+        with torch.no_grad():
+            last.bias.zero_()
+            if n_comp == 2:
+                last.bias[3] = math.log(2.0)
+                last.bias[4] = math.log(pi0 / (1 - pi0))
+        if kind == "linear":
+            self.net = last
+        elif kind == "mlp":
+            self.net = nn.Sequential(nn.Linear(n_in, hidden), nn.SiLU(), last)
+        else:
+            raise ValueError(f"unknown head {kind!r}")
+
+    def forward(self, x: Tensor) -> Tensor:
+        return self.net(x)
+
+    def bits(self, s: Symbols, sl: slice = slice(None)) -> Tensor:
+        out = self(s.x[sl])
+        t, mu, b = s.t[sl], s.mu[sl], s.b[sl]
+
+        def comp(d, ls):
+            return laplace_bin(t, mu + b * d.clamp(-8, 8), b * torch.exp(ls.clamp(-4, 4)))
+
+        p = comp(out[:, 0], out[:, 1])
+        if self.n_comp == 2:
+            pi = torch.sigmoid(out[:, 4])
+            p = (1 - pi) * p + pi * comp(out[:, 2], out[:, 3])
+        return -torch.log2(p.clamp_min(P_MIN))
+
+    def n_params(self) -> int:
+        return sum(q.numel() for q in self.parameters())
+
+
+def candidate_inputs(s: Symbols) -> Tensor:
+    """[N, 2K]: the candidate centres relative to the ARM, (c_k - mu) / b (clipped to +-8, / 4),
+    and their weights w_k: what the dictionary reads, for a model that is not a mixture."""
+    off = ((s.centres - s.mu[None]) / s.b[None]).clamp(-8, 8) / 4 * (s.w > 0)
+    return torch.cat([off, s.w]).T
+
+
+def with_inputs(s: Symbols, x: Tensor) -> Symbols:
+    return dataclasses.replace(s, x=x)
+
+
+def total_bits(s: Symbols, model: nn.Module, chunk: int = 2**20) -> float:
     with torch.no_grad():
         tot = 0.0
         for i in range(0, s.n, chunk):
-            sl = slice(i, i + chunk)
-            a, g = gate(s.x[sl])
-            tot += float(mixture_bits(s, a, g, sl).sum())
+            tot += float(model.bits(s, slice(i, i + chunk)).sum())
     return tot
 
 
 def fit(
-    s: Symbols, gate: Gate, steps: int = 400, lr: float = 2e-2, batch: int | None = 2**20
+    s: Symbols, model: nn.Module, steps: int = 400, lr: float = 2e-2, batch: int | None = 2**20
 ) -> list[float]:
-    """Adam on the mean bits per symbol (random mini-batches of `batch` symbols, None: all)."""
-    opt = torch.optim.Adam(gate.parameters(), lr=lr)
+    """Adam on the mean bits per symbol (random mini-batches of `batch` symbols, None: all).
+    `model` is a Gate (mixture) or a ParamHead; both have bits(symbols, slice)."""
+    opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
     gen = torch.Generator(device=s.t.device).manual_seed(0)
     hist = []
     for _ in range(steps):
-        if batch is None or batch >= s.n:
-            idx = slice(None)
-            x = s.x
-        else:
-            idx = torch.randint(0, s.n, (batch,), device=s.t.device, generator=gen)
-            x = s.x[idx]
-        a, g = gate(x)
-        loss = _bits_at(s, a, g, idx).mean()
+        sub = s if batch is None or batch >= s.n else _subset(s, batch, gen)
+        loss = model.bits(sub).mean()
         opt.zero_grad(set_to_none=True)
         loss.backward()
         opt.step()
@@ -229,10 +287,9 @@ def fit(
     return hist
 
 
-def _bits_at(s: Symbols, alpha: Tensor, gamma: Tensor, idx) -> Tensor:
-    if isinstance(idx, slice):
-        return mixture_bits(s, alpha, gamma, idx)
-    sub = Symbols(
+def _subset(s: Symbols, n: int, gen: torch.Generator) -> Symbols:
+    idx = torch.randint(0, s.n, (n,), device=s.t.device, generator=gen)
+    return Symbols(
         t=s.t[idx],
         mu=s.mu[idx],
         b=s.b[idx],
@@ -242,4 +299,3 @@ def _bits_at(s: Symbols, alpha: Tensor, gamma: Tensor, idx) -> Tensor:
         has=s.has[idx],
         x=s.x[idx],
     )
-    return mixture_bits(sub, alpha, gamma)

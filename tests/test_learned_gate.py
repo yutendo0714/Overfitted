@@ -64,3 +64,18 @@ def test_fit_does_not_increase_bits(grids, kind):
     before = lg.total_bits(s, gate)
     lg.fit(s, gate, steps=60, lr=2e-2, batch=None)
     assert lg.total_bits(s, gate) <= before + 1e-3
+
+
+def test_param_head_starts_at_the_arm(grids):
+    s = lg.collect(grids, RULE, value="raw", T=1.0)
+    x = torch.cat([s.x, lg.candidate_inputs(s)], 1)
+    assert x.shape[1] == s.x.shape[1] + 2 * s.centres.shape[0]
+    s2 = lg.with_inputs(s, x)
+    head = lg.ParamHead(x.shape[1], "mlp", hidden=4, n_comp=1)
+    arm = float(-torch.log2(s.p_arm.clamp_min(2**-16)).sum())
+    assert lg.total_bits(s2, head) == pytest.approx(arm, rel=1e-6)
+    for n_comp in (1, 2):
+        head = lg.ParamHead(x.shape[1], "mlp", hidden=4, n_comp=n_comp)
+        before = lg.total_bits(s2, head)
+        lg.fit(s2, head, steps=60, lr=2e-2, batch=None)
+        assert lg.total_bits(s2, head) <= before + 1e-3

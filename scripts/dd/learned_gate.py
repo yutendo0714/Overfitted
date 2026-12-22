@@ -52,24 +52,38 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
                 continue
             # a subset of the features (e.g. only the ARM's: the gate of the fine-tuned DD)
             names = [n for n in all_names if n in gsp.get("features", all_names)]
-            sg = dataclasses.replace(s, x=s.x[:, [all_names.index(n) for n in names]])
+            x = s.x[:, [all_names.index(n) for n in names]]
+            if gsp.get("cands"):  # + the candidate values and weights themselves (E0021)
+                x = torch.cat([x, lg.candidate_inputs(s)], 1)
+            sg = dataclasses.replace(s, x=x)
+            head = gsp.get("head", "mix")
             torch.manual_seed(int(cfg["seed"]))
-            gate = lg.Gate(
-                len(names),
-                gsp["kind"],
-                hidden=int(gsp.get("hidden", 8)),
-                alpha0=float(cfg["alpha0"]),
-                g0=float(cfg["gamma0"]),
-            ).to(device)
-            hist = lg.fit(sg, gate, steps=int(cfg["steps"]), lr=float(gsp.get("lr", cfg["lr"])))
-            mix = lg.total_bits(sg, gate)
-            n_par = gate.n_params()
+            if head == "mix":
+                model = lg.Gate(
+                    x.shape[1],
+                    gsp["kind"],
+                    hidden=int(gsp.get("hidden", 8)),
+                    alpha0=float(cfg["alpha0"]),
+                    g0=float(cfg["gamma0"]),
+                )
+            elif head in ("param1", "param2"):  # Gate B: no copy of candidate values
+                model = lg.ParamHead(
+                    x.shape[1], gsp["kind"], hidden=int(gsp.get("hidden", 8)), n_comp=int(head[-1])
+                )
+            else:
+                raise ValueError(f"unknown head {head!r}")
+            model = model.to(device)
+            hist = lg.fit(sg, model, steps=int(cfg["steps"]), lr=float(gsp.get("lr", cfg["lr"])))
+            mix = lg.total_bits(sg, model)
+            n_par = model.n_params()
             cost = 0.0 if gsp.get("free") else n_par * float(cfg["bits_per_param"])
-            with torch.no_grad():
-                a, g = gate(sg.x[: 2**20])
+            a = g = torch.full((1,), float("nan"))
+            if head == "mix":
+                with torch.no_grad():
+                    a, g = model(sg.x[: 2**20])
             coef = ""  # the linear gate's weights, to read which features it uses
-            if gsp["kind"] == "linear":
-                wb = torch.cat([gate.net.weight, gate.net.bias[:, None]], 1).tolist()
+            if head == "mix" and gsp["kind"] == "linear" and not gsp.get("cands"):
+                wb = torch.cat([model.net.weight, model.net.bias[:, None]], 1).tolist()
                 cols = [*names, "bias"]
                 coef = json.dumps(
                     {o: dict(zip(cols, r, strict=True)) for o, r in zip("ag", wb, strict=True)}
@@ -78,7 +92,8 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
                 **meta,
                 "refs": ref["name"],
                 "gate": gsp["name"],
-                "features": "+".join(names),
+                "features": "+".join(names) + ("+cands" if gsp.get("cands") else ""),
+                "head": head,
                 "n_params": n_par,
                 "free": bool(gsp.get("free", False)),
                 "mix_bits": mix,

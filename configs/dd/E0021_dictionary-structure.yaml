@@ -1,0 +1,37 @@
+# E0021 (Gate B of the proposal, section 12.10): the same inputs - gate features and the 8
+# searched candidates' centres relative to the ARM and their weights - read by models of the same
+# size that either mix Laplace components at the candidate values (the dictionary) or refine the
+# ARM's distribution parametrically (one Laplace, or two with free centres). Fixed latents.
+# (docs/experiments/E0021_dictionary-structure.md, src/overfitted/dd/learned_gate.py)
+exp_id: E0021
+name: structure
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+arm: float
+seed: 0
+max_gb: 4.0
+value: cres
+T: 4.0
+alpha0: 0.05
+gamma0: 0.25
+steps: 1000
+lr: 0.02
+bits_per_param: 10
+refs:
+  - {name: s32, rule: {name: s32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}}
+gates:
+  - {name: mix-f8, head: mix, kind: mlp, hidden: 8}                 # = E0019 mlp8
+  - {name: mix-fc8, head: mix, kind: mlp, hidden: 8, cands: true}
+  - {name: param1-fc8, head: param1, kind: mlp, hidden: 8, cands: true}
+  - {name: param2-fc8, head: param2, kind: mlp, hidden: 8, cands: true}
+  - {name: param1-arm8, head: param1, kind: mlp, hidden: 8, features: [log2_b, frac_mu, level]}
+  - {name: mix-fc32, head: mix, kind: mlp, hidden: 32, cands: true, free: true}
+  - {name: param1-fc32, head: param1, kind: mlp, hidden: 32, cands: true, free: true}
+  - {name: param2-fc32, head: param2, kind: mlp, hidden: 32, cands: true, free: true}
