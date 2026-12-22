@@ -6,7 +6,7 @@
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
 | 状態 | done |
-| wandb | [group E0029](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0029) |
+| wandb | [group E0029](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0029)、run `h5rkye2n` |
 | コード | commit `93dfb13` (branch `phase/P01-dd-headroom`。E0029 のコードは `56c1720` で確定) |
 | 設定 | [`configs/dd/E0029_image-codes.yaml`](../../configs/dd/E0029_image-codes.yaml) |
 | コマンド | `python scripts/dd/universal_head.py configs/dd/E0029_image-codes.yaml` (tmux の `E0029-codes`、E0028 のあと) |
