@@ -39,14 +39,15 @@ def lmbda_tag(lmbda: float) -> str:
     return f"lmbda-{lmbda:g}"
 
 
-def variants(cfg) -> list[tuple[str | None, dict | None]]:
-    """(name, dd config) pairs; a config without `variants` is a single plain variant."""
+def variants(cfg) -> list[tuple[str | None, dict | None, int]]:
+    """(name, dd config, repeats); a config without `variants` is a single plain variant."""
+    default_reps = int(cfg.get("repeats") or 1)
     if not cfg.get("variants"):
-        return [(None, None)]
+        return [(None, None, default_reps)]
     out = []
     for v in cfg.variants:
         dd = OmegaConf.to_container(v.dd, resolve=True) if v.get("dd") else None
-        out.append((str(v.name), dd))
+        out.append((str(v.name), dd, int(v.get("repeats") or default_reps)))
     return out
 
 
@@ -59,12 +60,14 @@ def build_jobs(cfg) -> list[EncodeJob]:
     paths = list_images(cfg.image_set)
     by_stem = {p.stem: p for p in paths}
     stems = list(cfg.images) if cfg.get("images") else [p.stem for p in paths]
-    repeats = int(cfg.get("repeats") or 1)
+    vs = variants(cfg)
     jobs = []
-    # image-major order: the first images get all their lambdas first (dev subset first)
-    for rep in range(repeats):
+    # rep-major, then image-major: a first complete pass before any repeat
+    for rep in range(max(r for _, _, r in vs)):
         for stem in stems:
-            for vname, dd in variants(cfg):
+            for vname, dd, reps in vs:
+                if rep >= reps:
+                    continue
                 for lmbda in cfg.lmbdas:
                     workdir = OUTPUT_ROOT / cfg.exp_id / cfg.image_set / stem
                     if vname is not None:

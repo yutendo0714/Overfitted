@@ -1,0 +1,27 @@
+# E0004: joint RD optimisation pilot - Cool-chic trained with a DD mixture in its latent rate
+# (docs/experiments/E0004_dd-joint-pilot.md, src/overfitted/coolchic/dd_patch.py)
+exp_id: E0004
+image_set: kodak
+images: [kodim01, kodim08, kodim19]
+lmbdas: [0.001, 0.004]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 4
+threads_per_job: 4
+wandb_mode: null
+variants:
+  # control: plain Cool-chic, repeated to measure run-to-run spread (E0001 is a 3rd repeat)
+  - {name: ctrl, dd: null, repeats: 2}
+  # local raw dictionary (proposal §5.3): 12 causal neighbours, distance weights
+  - name: w2-raw-a0.1
+    dd: {alpha: 0.1, radius: 2, value: raw, weight: exp, T: 1.0, gamma: 0.5}
+    repeats: 1
+  # centred residual dictionary (proposal §7.1), same candidates
+  - name: w2-cres-a0.1
+    dd: {alpha: 0.1, radius: 2, value: cres, weight: exp, T: 1.0, gamma: 0.5}
+    repeats: 1
+  # strong "copy a neighbour" prior: 4 neighbours, narrow components, large alpha
+  - name: w1-raw-a0.3
+    dd: {alpha: 0.3, radius: 1, value: raw, weight: uniform, gamma: 0.25}
+    repeats: 1
