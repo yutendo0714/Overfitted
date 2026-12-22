@@ -1,0 +1,35 @@
+# E0021 (Gate B of the proposal, section 12.10): the same inputs - gate features and the 8
+# searched candidates' centres relative to the ARM and their weights - read by models of the same
+# size that either mix Laplace components at the candidate values (the dictionary) or refine the
+# ARM's distribution parametrically (one Laplace, or two with free centres). Fixed latents.
+# (docs/experiments/E0021_dictionary-structure.md, src/overfitted/dd/learned_gate.py)
+exp_id: E0021
+name: structure-mixr
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+arm: float
+seed: 0
+max_gb: 4.0
+value: cres
+T: 4.0
+alpha0: 0.05
+gamma0: 0.25
+steps: 1000
+lr: 0.02
+bits_per_param: 10
+refs:
+  - {name: s32, rule: {name: s32-k8, kind: search, key: coarse+tmpl, radius: 32, k: 8}}
+# mixr (added 18:55, after the first states of `structure`): the dictionary mixture whose ARM
+# component is refined as well, (1 - a) L(mu + b d, b e^s) + a sum_k w_k L(c_k, g b), so that it
+# differs from param2 only in where the second mass sits (decoded values vs a regressed centre)
+gates:
+  - {name: mixr-f8, head: mixr, kind: mlp, hidden: 8}
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, free: true}

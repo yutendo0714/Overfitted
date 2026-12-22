@@ -154,19 +154,29 @@ def collect(
 
 
 class Gate(nn.Module):
-    """f(x) -> (alpha, width multiplier). kind: single | linear | mlp (hidden units)."""
+    """f(x) -> (alpha, width multiplier). kind: single | linear | mlp (hidden units).
+
+    refine=True (E0021, "mixr"): two more outputs (d, s) also refine the ARM component,
+    (1 - alpha) L(mu + b d, b e^s) + alpha sum_k w_k L(c_k, g b), the dictionary counterpart of
+    the two-component parametric head (same inputs, one output fewer)."""
 
     def __init__(
-        self, n_in: int, kind: str, hidden: int = 8, alpha0: float = 0.05, g0: float = 0.5
+        self,
+        n_in: int,
+        kind: str,
+        hidden: int = 8,
+        alpha0: float = 0.05,
+        g0: float = 0.5,
+        refine: bool = False,
     ):
         super().__init__()
-        self.kind, self.g0 = kind, g0
-        bias = torch.tensor([math.log(alpha0 / (1 - alpha0)), 0.0])
+        self.kind, self.g0, self.refine = kind, g0, refine
+        bias = torch.tensor([math.log(alpha0 / (1 - alpha0)), 0.0] + [0.0, 0.0] * refine)
         if kind == "single":
             self.net = None
             self.bias = nn.Parameter(bias)
         elif kind in ("linear", "mlp"):
-            last = nn.Linear(n_in if kind == "linear" else hidden, 2)
+            last = nn.Linear(n_in if kind == "linear" else hidden, len(bias))
             nn.init.zeros_(last.weight)
             with torch.no_grad():
                 last.bias.copy_(bias)
@@ -179,23 +189,40 @@ class Gate(nn.Module):
             raise ValueError(f"unknown gate {kind!r}")
 
     def forward(self, x: Tensor) -> tuple[Tensor, Tensor]:
-        out = self.bias.expand(x.shape[0], 2) if self.net is None else self.net(x)
+        out = self._raw(x)
         return torch.sigmoid(out[:, 0]), self.g0 * torch.exp(out[:, 1].clamp(-4, 4))
 
+    def _raw(self, x: Tensor) -> Tensor:
+        return self.bias.expand(x.shape[0], -1) if self.net is None else self.net(x)
+
     def bits(self, s: "Symbols", sl: slice = slice(None)) -> Tensor:
-        a, g = self(s.x[sl])
-        return mixture_bits(s, a, g, sl)
+        out = self._raw(s.x[sl])
+        a = torch.sigmoid(out[:, 0])
+        g = self.g0 * torch.exp(out[:, 1].clamp(-4, 4))
+        p_arm = None
+        if self.refine:
+            b = s.b[sl]
+            mu = s.mu[sl] + b * out[:, 2].clamp(-8, 8)
+            p_arm = laplace_bin(s.t[sl], mu, b * torch.exp(out[:, 3].clamp(-4, 4)))
+        return mixture_bits(s, a, g, sl, p_arm=p_arm)
 
     def n_params(self) -> int:
         return sum(p.numel() for p in self.parameters())
 
 
-def mixture_bits(s: Symbols, alpha: Tensor, gamma: Tensor, sl: slice = slice(None)) -> Tensor:
-    """Bits of the symbols `sl` under the gated mixture (Cool-chic's estimate formula)."""
+def mixture_bits(
+    s: Symbols,
+    alpha: Tensor,
+    gamma: Tensor,
+    sl: slice = slice(None),
+    p_arm: Tensor | None = None,
+) -> Tensor:
+    """Bits of the symbols `sl` under the gated mixture (Cool-chic's estimate formula).
+    p_arm: the (refined) ARM component's probabilities of these symbols, default the ARM's."""
     t, b = s.t[sl], s.b[sl]
     p_dict = (s.w[:, sl] * laplace_bin(t[None], s.centres[:, sl], (gamma * b)[None])).sum(0)
     a = torch.where(s.has[sl], alpha, torch.zeros_like(alpha))
-    p = (1 - a) * s.p_arm[sl] + a * p_dict
+    p = (1 - a) * (s.p_arm[sl] if p_arm is None else p_arm) + a * p_dict
     return -torch.log2(p.clamp_min(P_MIN))
 
 

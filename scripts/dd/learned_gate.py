@@ -58,13 +58,14 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
             sg = dataclasses.replace(s, x=x)
             head = gsp.get("head", "mix")
             torch.manual_seed(int(cfg["seed"]))
-            if head == "mix":
+            if head in ("mix", "mixr"):  # mixr: the ARM component is refined too
                 model = lg.Gate(
                     x.shape[1],
                     gsp["kind"],
                     hidden=int(gsp.get("hidden", 8)),
                     alpha0=float(cfg["alpha0"]),
                     g0=float(cfg["gamma0"]),
+                    refine=head == "mixr",
                 )
             elif head in ("param1", "param2"):  # Gate B: no copy of candidate values
                 model = lg.ParamHead(
@@ -78,7 +79,7 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
             n_par = model.n_params()
             cost = 0.0 if gsp.get("free") else n_par * float(cfg["bits_per_param"])
             a = g = torch.full((1,), float("nan"))
-            if head == "mix":
+            if head in ("mix", "mixr"):
                 with torch.no_grad():
                     a, g = model(sg.x[: 2**20])
             coef = ""  # the linear gate's weights, to read which features it uses

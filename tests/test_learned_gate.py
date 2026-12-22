@@ -79,3 +79,13 @@ def test_param_head_starts_at_the_arm(grids):
         before = lg.total_bits(s2, head)
         lg.fit(s2, head, steps=60, lr=2e-2, batch=None)
         assert lg.total_bits(s2, head) <= before + 1e-3
+
+
+def test_refined_mixture_starts_at_the_plain_one(grids):
+    s = lg.collect(grids, RULE, value="raw", T=1.0)
+    plain = lg.Gate(s.x.shape[1], "mlp", hidden=4, alpha0=0.1, g0=0.5)
+    refined = lg.Gate(s.x.shape[1], "mlp", hidden=4, alpha0=0.1, g0=0.5, refine=True)
+    assert lg.total_bits(s, refined) == pytest.approx(lg.total_bits(s, plain), rel=1e-6)
+    before = lg.total_bits(s, refined)
+    lg.fit(s, refined, steps=60, lr=2e-2, batch=None)
+    assert lg.total_bits(s, refined) <= before + 1e-3
