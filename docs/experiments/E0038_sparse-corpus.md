@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | planned |
 | wandb | [group E0038](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0038) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `4694fca` (branch `phase/P01-dd-headroom`)。universal_head の `train_gate`、learned_gate の `feedback_gate` (E0036・E0037 のまま) |
 | 設定 | [`E0038_sparse-corpus.yaml`](../../configs/dd/E0038_sparse-corpus.yaml) (82 枚)、[`-n18`](../../configs/dd/E0038_sparse-corpus-n18.yaml)、[`-eq`](../../configs/dd/E0038_sparse-corpus-eq.yaml)、評価 [`-eval`](../../configs/dd/E0038_sparse-corpus-eval.yaml) |
 | コマンド | `universal_head.py configs/dd/E0038_sparse-corpus[-n18\|-eq].yaml seed=<s> name=sparse-<n>-s<s>` (tmux の `E0038-sparse-corpus`、E0031 のあと GPU)、そのあと `sparse_dd.py configs/dd/E0038_sparse-corpus-eval.yaml` (`E0038-eval`、CPU) |
 | 出力 | `outputs/E0038/` |

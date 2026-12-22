@@ -1,0 +1,32 @@
+# E0039: the sparse DD's cost frontier. The search radius of the tmpl key (2, 3, 4, 6, 8: 12 to 144
+# causal offsets, 4 MAC each) and the head's width (mixr-fc4 / fc8 / fc32), with E0037's setting
+# otherwise: the gated feedback (radius 8, counted on the kept positions), trained on the kept
+# symbols of E0026's 18 Kodak training states (131072 each); run with seed=0 / 1 / 2. s8 repeats
+# E0037 (same seeds). Evaluated under the gate with scripts/dd/sparse_dd.py
+# (E0039_sparse-radius-eval.yaml). (docs/experiments/E0039_sparse-radius.md)
+_base_: E0037_sparse-feedback.yaml
+exp_id: E0039
+name: radius
+refs:
+  - {name: s2-tmpl-fbg, rule: {name: s2t-k8, kind: search, key: tmpl, radius: 2, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8,
+     feedback_gate: {log2b: -3.0, skip_flat: true}}
+  - {name: s3-tmpl-fbg, rule: {name: s3t-k8, kind: search, key: tmpl, radius: 3, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8,
+     feedback_gate: {log2b: -3.0, skip_flat: true}}
+  - {name: s4-tmpl-fbg, rule: {name: s4t-k8, kind: search, key: tmpl, radius: 4, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8,
+     feedback_gate: {log2b: -3.0, skip_flat: true}}
+  - {name: s6-tmpl-fbg, rule: {name: s6t-k8, kind: search, key: tmpl, radius: 6, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8,
+     feedback_gate: {log2b: -3.0, skip_flat: true}}
+  - {name: s8-tmpl-fbg, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8,
+     feedback_gate: {log2b: -3.0, skip_flat: true}}
+heads:
+  - {name: mixr-fc4, head: mixr, kind: mlp, hidden: 4, cands: true,
+     refs: [s2-tmpl-fbg, s3-tmpl-fbg, s4-tmpl-fbg, s6-tmpl-fbg, s8-tmpl-fbg]}
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true,
+     refs: [s2-tmpl-fbg, s3-tmpl-fbg, s4-tmpl-fbg, s6-tmpl-fbg, s8-tmpl-fbg]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true,
+     refs: [s2-tmpl-fbg, s3-tmpl-fbg, s4-tmpl-fbg, s6-tmpl-fbg, s8-tmpl-fbg]}

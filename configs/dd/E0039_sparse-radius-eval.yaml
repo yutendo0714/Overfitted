@@ -1,0 +1,71 @@
+# E0039: under the sparse DD's gate (log2 b > -3, template not all zero), the heads of the search
+# radii 2 to 8 and widths fc4 to fc32 (three seeds each), and E0037's s8 heads (the same setting
+# as E0039's s8: a check of the repetition). (docs/experiments/E0039_sparse-radius.md,
+# scripts/dd/sparse_dd.py)
+exp_id: E0039
+name: eval
+device: cpu
+seed: 0
+heads:
+  - {name: r2-s0_fc4, path: outputs/E0039/radius-s0/heads/s2-tmpl-fbg_mixr-fc4.pt}
+  - {name: r2-s0_fc8, path: outputs/E0039/radius-s0/heads/s2-tmpl-fbg_mixr-fc8.pt}
+  - {name: r2-s0_fc32, path: outputs/E0039/radius-s0/heads/s2-tmpl-fbg_mixr-fc32.pt}
+  - {name: r2-s1_fc4, path: outputs/E0039/radius-s1/heads/s2-tmpl-fbg_mixr-fc4.pt}
+  - {name: r2-s1_fc8, path: outputs/E0039/radius-s1/heads/s2-tmpl-fbg_mixr-fc8.pt}
+  - {name: r2-s1_fc32, path: outputs/E0039/radius-s1/heads/s2-tmpl-fbg_mixr-fc32.pt}
+  - {name: r2-s2_fc4, path: outputs/E0039/radius-s2/heads/s2-tmpl-fbg_mixr-fc4.pt}
+  - {name: r2-s2_fc8, path: outputs/E0039/radius-s2/heads/s2-tmpl-fbg_mixr-fc8.pt}
+  - {name: r2-s2_fc32, path: outputs/E0039/radius-s2/heads/s2-tmpl-fbg_mixr-fc32.pt}
+  - {name: r3-s0_fc4, path: outputs/E0039/radius-s0/heads/s3-tmpl-fbg_mixr-fc4.pt}
+  - {name: r3-s0_fc8, path: outputs/E0039/radius-s0/heads/s3-tmpl-fbg_mixr-fc8.pt}
+  - {name: r3-s0_fc32, path: outputs/E0039/radius-s0/heads/s3-tmpl-fbg_mixr-fc32.pt}
+  - {name: r3-s1_fc4, path: outputs/E0039/radius-s1/heads/s3-tmpl-fbg_mixr-fc4.pt}
+  - {name: r3-s1_fc8, path: outputs/E0039/radius-s1/heads/s3-tmpl-fbg_mixr-fc8.pt}
+  - {name: r3-s1_fc32, path: outputs/E0039/radius-s1/heads/s3-tmpl-fbg_mixr-fc32.pt}
+  - {name: r3-s2_fc4, path: outputs/E0039/radius-s2/heads/s3-tmpl-fbg_mixr-fc4.pt}
+  - {name: r3-s2_fc8, path: outputs/E0039/radius-s2/heads/s3-tmpl-fbg_mixr-fc8.pt}
+  - {name: r3-s2_fc32, path: outputs/E0039/radius-s2/heads/s3-tmpl-fbg_mixr-fc32.pt}
+  - {name: r4-s0_fc4, path: outputs/E0039/radius-s0/heads/s4-tmpl-fbg_mixr-fc4.pt}
+  - {name: r4-s0_fc8, path: outputs/E0039/radius-s0/heads/s4-tmpl-fbg_mixr-fc8.pt}
+  - {name: r4-s0_fc32, path: outputs/E0039/radius-s0/heads/s4-tmpl-fbg_mixr-fc32.pt}
+  - {name: r4-s1_fc4, path: outputs/E0039/radius-s1/heads/s4-tmpl-fbg_mixr-fc4.pt}
+  - {name: r4-s1_fc8, path: outputs/E0039/radius-s1/heads/s4-tmpl-fbg_mixr-fc8.pt}
+  - {name: r4-s1_fc32, path: outputs/E0039/radius-s1/heads/s4-tmpl-fbg_mixr-fc32.pt}
+  - {name: r4-s2_fc4, path: outputs/E0039/radius-s2/heads/s4-tmpl-fbg_mixr-fc4.pt}
+  - {name: r4-s2_fc8, path: outputs/E0039/radius-s2/heads/s4-tmpl-fbg_mixr-fc8.pt}
+  - {name: r4-s2_fc32, path: outputs/E0039/radius-s2/heads/s4-tmpl-fbg_mixr-fc32.pt}
+  - {name: r6-s0_fc4, path: outputs/E0039/radius-s0/heads/s6-tmpl-fbg_mixr-fc4.pt}
+  - {name: r6-s0_fc8, path: outputs/E0039/radius-s0/heads/s6-tmpl-fbg_mixr-fc8.pt}
+  - {name: r6-s0_fc32, path: outputs/E0039/radius-s0/heads/s6-tmpl-fbg_mixr-fc32.pt}
+  - {name: r6-s1_fc4, path: outputs/E0039/radius-s1/heads/s6-tmpl-fbg_mixr-fc4.pt}
+  - {name: r6-s1_fc8, path: outputs/E0039/radius-s1/heads/s6-tmpl-fbg_mixr-fc8.pt}
+  - {name: r6-s1_fc32, path: outputs/E0039/radius-s1/heads/s6-tmpl-fbg_mixr-fc32.pt}
+  - {name: r6-s2_fc4, path: outputs/E0039/radius-s2/heads/s6-tmpl-fbg_mixr-fc4.pt}
+  - {name: r6-s2_fc8, path: outputs/E0039/radius-s2/heads/s6-tmpl-fbg_mixr-fc8.pt}
+  - {name: r6-s2_fc32, path: outputs/E0039/radius-s2/heads/s6-tmpl-fbg_mixr-fc32.pt}
+  - {name: r8-s0_fc4, path: outputs/E0039/radius-s0/heads/s8-tmpl-fbg_mixr-fc4.pt}
+  - {name: r8-s0_fc8, path: outputs/E0039/radius-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: r8-s0_fc32, path: outputs/E0039/radius-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: r8-s1_fc4, path: outputs/E0039/radius-s1/heads/s8-tmpl-fbg_mixr-fc4.pt}
+  - {name: r8-s1_fc8, path: outputs/E0039/radius-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: r8-s1_fc32, path: outputs/E0039/radius-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: r8-s2_fc4, path: outputs/E0039/radius-s2/heads/s8-tmpl-fbg_mixr-fc4.pt}
+  - {name: r8-s2_fc8, path: outputs/E0039/radius-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: r8-s2_fc32, path: outputs/E0039/radius-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: e37r8-s0_fc8, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: e37r8-s0_fc32, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: e37r8-s1_fc8, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: e37r8-s1_fc32, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: e37r8-s2_fc8, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: e37r8-s2_fc32, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-0.001
+  - outputs/E0001/kodak/kodim03/lmbda-0.001
+  - outputs/E0001/kodak/kodim08/lmbda-0.001
+  - outputs/E0001/kodak/kodim13/lmbda-0.001
+  - outputs/E0001/kodak/kodim19/lmbda-0.001
+  - outputs/E0001/kodak/kodim23/lmbda-0.001
+  - outputs/E0013/div2k-valid/*/lmbda-*
+  - outputs/E0013/clic2020-pro-valid/*/lmbda-*
+fractions: [0.3]
+b_thresholds: [-3.0]
