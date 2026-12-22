@@ -11,7 +11,7 @@ outputs/<exp_id>/<set>/<stem>/<variant>/seed<k>/<lmbda_tag>/; when it finishes, 
 and numbers go to a wandb run (group = exp_id, job_type = finetune) and a row to
 outputs/<exp_id>/results.csv. Finished jobs are skipped and jobs whose source state is not
 finished yet are left for a later invocation, so the same command can be rerun.
-Jobs are ordered state-major (all variants of one image x lambda run close together).
+Jobs are ordered lambda-major, then state-major (all variants of one state run together).
 """
 
 import argparse
@@ -40,8 +40,8 @@ def build_jobs(cfg) -> list[FinetuneJob]:
     by_stem = {p.stem: p for p in paths}
     stems = list(cfg.images) if cfg.get("images") else [p.stem for p in paths]
     jobs = []
-    for stem in stems:
-        for lmbda in cfg.lmbdas:
+    for lmbda in cfg.lmbdas:  # lambda-major: the first lambda of the list is complete first
+        for stem in stems:
             tag = lmbda_tag(float(lmbda))
             state = OUTPUT_ROOT / cfg.source.format(set=cfg.image_set, stem=stem, lmbda_tag=tag)
             for v in cfg.variants:

@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | planned |
 | wandb | [group E0007](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0007) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `55e0fa7` (branch `phase/P01-dd-headroom`) |
 | 設定 | `configs/coolchic/E0007_mlscid-baseline.yaml` (符号化)、`configs/coolchic/E0007_mlscid-finetune.yaml` (fine-tune 対比較)、固定潜在の解析は E0003 の設定を流用 |
 | コマンド | `scripts/tmux/run.sh -` |
 | 出力 | `outputs/E0007/` |

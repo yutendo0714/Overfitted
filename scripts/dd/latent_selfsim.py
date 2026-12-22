@@ -61,6 +61,7 @@ def main() -> None:
     device = "cuda"
     rows = []
     paths = sorted({p for g in args.states for p in glob.glob(g)})
+    paths = [p for p in paths if glob.glob(f"{p}/*results_decoder.tsv")]  # finished only
     for path in paths:
         st = extract_state(Path(path))
         parts = Path(path).parts
