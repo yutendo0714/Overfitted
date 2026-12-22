@@ -46,5 +46,24 @@
 
 | 実装 | 依存 | 方針 |
 |---|---|---|
-| Cool-chic 5.0.1 | torch>=2.11, einops, fvcore, ConfigArgParse, constriction==0.4.2, pytest-order | 本 venv と両立する。使うときに追加依存を入れる |
+| Cool-chic 5.0.1 | torch>=2.11, einops, fvcore, ConfigArgParse, constriction==0.4.2, pytest-order | 本 venv と両立する。追加依存は extra `coolchic` として導入済み (`pip install -e ".[dev,coolchic]"`) |
 | C3 | JAX 0.4.24 + TensorFlow 2.17 + numpy 1.25 (作者は Python 3.10 で検証) | 動かす場合は別 venv (`.venv-c3`, pyenv 3.10.20) |
+
+## ベンチマーク: Cool-chic 5.0.1 (2026-12-22)
+
+**サニティチェック** (`python -m test.sanity_check`、ログ `logs/20261222-105311_P00-coolchic-sanity.log`): 7 ケースすべて合格
+(RGB、`--tune=wasserstein`、YUV420/444 の 8/10 bit、5 フレーム動画)。エンコーダの推定値と実際の復号結果の差は PSNR が 0.01 dB 以内、
+レートが +2–3%。警告は `torch.jit.script` の非推奨 (FutureWarning) のみ。将来 torch を上げると Cool-chic が壊れる可能性があるので、
+torch の固定を外すときは要確認。
+
+**速度** (`scripts/bench/coolchic_speed.sh`、HOP デコーダ、λ = 0.001、`n_itr=2000`、1プロセス、ログ `logs/20261222-105904_P00-coolchic-bench.log`):
+
+| 画像 | 画素数 | 1 iteration (定常) | 1k iteration | 2k iteration の総時間 | 内訳: warm-up / 量子化 / RDOQ / 復号 | GPU メモリ最大 |
+|---|---|---|---|---|---|---|
+| Kodak `kodim01` | 0.39 MP | 14.3 ms | 14 s | 86 s | 11.9 / 8.0 / 10.3 / 1.9 s | 0.64 GB |
+| CLIC `gian-reto-tarnutzer-45212` | 2.81 MP | 94 ms | 94 s | 424 s | 52.4 / 28.8 / 56.1 / 8.8 s | 4.54 GB |
+
+- 学習の速度は画素数にほぼ比例し、**1k iteration あたり約 35 s/MP**。
+- `n_itr` は warm-up を含む総数 (2000 なら warm-up 350 + 本学習 1150 + hard-round 500)。intra プリセットは 2000 以上が必要。
+- 2k iteration でも公開 RD 点 (`results/v5.0`、取得時の `n_itr` は不明) にかなり近い:
+  kodim01 は 32.31 dB / 0.827 bpp (公開値 32.35 dB / 0.772 bpp)、CLIC 画像は 33.74 dB / 0.479 bpp (公開値 33.88 dB / 0.453 bpp)。

@@ -18,9 +18,9 @@ PYTHON="$(pyenv prefix "$PY_VERSION")/bin/python"
 
 if [[ "${1:-}" == "--locked" ]]; then
     .venv/bin/pip install -r requirements/lock.txt --extra-index-url https://download.pytorch.org/whl/cu130
-    .venv/bin/pip install --no-deps -e ".[dev]"
+    .venv/bin/pip install --no-deps -e ".[dev,coolchic]"
 else
-    .venv/bin/pip install -e ".[dev]"
+    .venv/bin/pip install -e ".[dev,coolchic]"
     .venv/bin/pip freeze --exclude-editable > requirements/lock.txt
     echo "wrote requirements/lock.txt"
 fi

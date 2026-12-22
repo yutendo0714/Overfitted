@@ -28,6 +28,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "ipykernel"]
+# extra requirements of the Cool-chic 5.0.1 reference implementation (third_party/Cool-Chic)
+coolchic = ["einops", "fvcore", "ConfigArgParse", "constriction==0.4.2", "pytest-order"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
