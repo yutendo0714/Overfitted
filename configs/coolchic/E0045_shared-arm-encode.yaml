@@ -27,3 +27,5 @@ variants:
 # synthesis: the ARM + IFCE sizes of Cool-chic's mop (10 + 4 = 14 wide) and lop (6 + 2 = 8) presets
   - {name: hop-armmop, extra_args: ["--arm_residue=10,2/stabiliser", "--output_feature_ifce_residue=4"]}
   - {name: hop-armlop, extra_args: ["--arm_residue=6,2/stabiliser", "--output_feature_ifce_residue=2"]}
+# A second sample of the plain HOP baseline (with E0001's: the run-to-run spread at lambda 2e-2)
+  - {name: hop}
