@@ -7,7 +7,9 @@
 Each (image, lambda) job runs cc_encode.py in outputs/<exp_id>/<set>/<stem>/lmbda-<l>/. When a job
 finishes, its training curve and final numbers go to its own wandb run (group = exp_id) and a row
 is appended to outputs/<exp_id>/results.csv. Jobs whose decoder TSV already exists are skipped,
-so a stopped batch can be restarted with the same command.
+so a stopped batch can be restarted with the same command. Several drivers can share one job
+list (e.g. a second one started later with more workers): a job being run by another driver is
+skipped (claim file in its workdir).
 
 Job order: image-major (all lambdas of an image together, the default) or, with
 order=lambda-major, every image of the first lambda of `lmbdas` before the next lambda.
@@ -177,7 +179,9 @@ def main() -> None:
         for fut in cf.as_completed(futures):
             job = futures[fut]
             timing = fut.result()
-            if timing["returncode"] is None:  # skipped after a stop request
+            if timing["returncode"] is None:  # stopping, or finished/run by another driver
+                if timing.get("skipped") == "claimed":
+                    print(f"skip {job_tag(job, cfg)}: run by another driver", flush=True)
                 continue
             n_done += 1
             tag = f"[{n_done}/{len(todo)}] {job_tag(job, cfg)}"

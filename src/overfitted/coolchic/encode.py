@@ -8,6 +8,7 @@ import csv
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -85,11 +86,76 @@ def run_encode(job: EncodeJob, threads: int | None = None) -> dict:
     """Run one encode to completion (blocking). Returns {"returncode", "wall_s"}.
 
     The child gets its own session so that a Ctrl-C in the terminal reaches only the batch
-    driver, which then calls stop_all(); returncode is None if STOP was already set.
+    driver, which then calls stop_all(); returncode is None if STOP was already set, and also
+    (with "skipped": "done" or "claimed") if the job was finished or is being run by another
+    driver (see `claim`).
     """
     if STOP.is_set():
         return {"returncode": None, "wall_s": 0.0}
-    job.workdir.mkdir(parents=True, exist_ok=True)
+    # another driver may have finished or taken the job since this one listed it
+    if job.is_done():
+        return {"returncode": None, "wall_s": 0.0, "skipped": "done"}
+    if not claim(job.workdir):
+        return {"returncode": None, "wall_s": 0.0, "skipped": "claimed"}
+    try:
+        return _run(job, threads)
+    finally:
+        release(job.workdir)
+
+
+CLAIM = ".claim"
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def claim(workdir: Path) -> bool:
+    """Take a job's workdir for this process; False if another live process holds it.
+
+    Several batch drivers can then share one job list: each skips the jobs another one runs.
+    A claim left by a dead process of this host is taken over. (Two drivers taking over the
+    same stale claim at the same moment could both win; stale claims only follow a crash.)
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    path = workdir / CLAIM
+    host = socket.gethostname()
+    for _ in range(3):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            try:
+                h, pid = path.read_text().split()
+                stale = h == host and not _alive(int(pid))
+            except (OSError, ValueError):
+                return False  # being written (or removed) right now
+            if not stale:
+                return False
+            path.unlink(missing_ok=True)
+            continue
+        with os.fdopen(fd, "w") as f:
+            f.write(f"{host} {os.getpid()}")
+        return True
+    return False
+
+
+def release(workdir: Path) -> None:
+    """Remove this process's claim on a workdir (a claim of another process is left alone)."""
+    path = workdir / CLAIM
+    try:
+        if path.read_text().split() == [socket.gethostname(), str(os.getpid())]:
+            path.unlink()
+    except (OSError, ValueError):
+        pass
+
+
+def _run(job, threads: int | None) -> dict:
     env = dict(os.environ, PYTHONUNBUFFERED="1")
     if threads:
         env["OMP_NUM_THREADS"] = str(threads)

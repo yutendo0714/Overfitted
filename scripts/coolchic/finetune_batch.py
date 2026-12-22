@@ -154,6 +154,8 @@ def main() -> None:
             job = futures[fut]
             timing = fut.result()
             if timing["returncode"] is None:
+                if timing.get("skipped") == "claimed":
+                    print(f"skip {job_name(job, cfg)}: run by another driver", flush=True)
                 continue
             n_done += 1
             tag = f"[{n_done}/{len(todo)}] {job_name(job, cfg)}"
