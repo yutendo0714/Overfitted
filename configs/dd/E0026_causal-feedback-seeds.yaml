@@ -1,0 +1,14 @@
+# E0026 re-check over seeds (after E0032 measured the seed noise of shared heads): the four
+# shared heads behind E0026's verdict (s8-tmpl vs s8-tmpl-fb, mixr-fc8 / mixr-fc32), no
+# adaptation; run with seed=1 / seed=2 (seed 0 = E0026's run "feedback").
+# (docs/experiments/E0026_causal-feedback.md, scripts/dd/universal_head.py)
+_base_: E0026_causal-feedback.yaml
+name: feedback-seeds
+adapt: []
+refs:
+  - {name: s8-tmpl, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8}}
+  - {name: s8-tmpl-fb, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8}
+heads:
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s8-tmpl, s8-tmpl-fb]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, refs: [s8-tmpl, s8-tmpl-fb]}
