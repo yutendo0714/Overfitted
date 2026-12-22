@@ -42,9 +42,6 @@ IMAGE_SETS: dict[str, ImageSet] = {
         "DIV2K HR validation (0801-0900)",
         select=lambda p: 801 <= int(p.stem) <= 900,
     ),
-    "mlscid": ImageSet(
-        "mlscid/test", "SC_N_*.png", 100, "MLSCID test: screen content 512x512 (+ a natural patch)"
-    ),
 }
 
 

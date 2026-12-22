@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Paired summary of a fine-tune batch (E0006 / E0007): each variant against J0+ (j0p).
+"""Paired summary of a fine-tune batch (e.g. E0006): each variant against J0+ (j0p).
 
     python scripts/coolchic/summarize_finetune.py outputs/E0006/results.csv [--ref j0p]
 

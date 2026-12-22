@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""How self-similar are Cool-chic's quantized latents? (E0007 analysis, also run on Kodak)
+"""How self-similar are Cool-chic's quantized latents?
 
 For every state (finished cc_encode workdir) and grid, compare on the non-zero symbols:
   arm_top1      round(mu) == y (the ARM's own best guess)
@@ -7,10 +7,11 @@ For every state (finished cc_encode workdir) and grid, compare on the non-zero s
   <rule>_anyk   one of the k candidates equals y (an oracle choice; upper bound of a copy)
 and the exact repeat rate of 3x3 latent patches (not all zero) at an earlier causal position
 within the search radius. If pixel-domain repeats survive into the latents, the search rules
-should beat the ARM on the non-zero symbols of self-similar images.
+should beat the ARM on the non-zero symbols of self-similar images (e.g. to stratify natural
+images by their latent self-similarity).
 
-    python scripts/dd/latent_selfsim.py 'outputs/E0007/mlscid/*/lmbda-*' \
-        'outputs/E0001/kodak/kodim0[1-3]/lmbda-*' --out outputs/E0007/analysis/latent_selfsim.csv
+    python scripts/dd/latent_selfsim.py 'outputs/E0001/kodak/*/lmbda-*' \
+        --out outputs/<exp_id>/analysis/latent_selfsim.csv
 """
 
 import argparse
