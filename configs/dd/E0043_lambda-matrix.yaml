@@ -1,0 +1,24 @@
+# E0043 part C: the fold heads of part B (E0043_lambda-matched.yaml, trained at each lambda without
+# the image stem) read at every lambda of that image: one row per training lambda x test lambda.
+# Run with stem=kodim01 / kodim03 / kodim08 / kodim13 / kodim19 / kodim23.
+# (docs/experiments/E0043_lambda-transfer.md, scripts/dd/sparse_dd.py)
+exp_id: E0043
+stem: kodim01
+name: matrix-${stem}
+device: cpu
+seed: 0
+heads:
+  - {name: m0.0001_fc8, path: "outputs/E0043/matched-0.0001/heads/loo-${stem}/s8-tmpl-fb_mixr-fc8.pt"}
+  - {name: m0.0001_fc32, path: "outputs/E0043/matched-0.0001/heads/loo-${stem}/s8-tmpl-fb_mixr-fc32.pt"}
+  - {name: m0.0004_fc8, path: "outputs/E0043/matched-0.0004/heads/loo-${stem}/s8-tmpl-fb_mixr-fc8.pt"}
+  - {name: m0.0004_fc32, path: "outputs/E0043/matched-0.0004/heads/loo-${stem}/s8-tmpl-fb_mixr-fc32.pt"}
+  - {name: m0.001_fc8, path: "outputs/E0043/matched-0.001/heads/loo-${stem}/s8-tmpl-fb_mixr-fc8.pt"}
+  - {name: m0.001_fc32, path: "outputs/E0043/matched-0.001/heads/loo-${stem}/s8-tmpl-fb_mixr-fc32.pt"}
+  - {name: m0.004_fc8, path: "outputs/E0043/matched-0.004/heads/loo-${stem}/s8-tmpl-fb_mixr-fc8.pt"}
+  - {name: m0.004_fc32, path: "outputs/E0043/matched-0.004/heads/loo-${stem}/s8-tmpl-fb_mixr-fc32.pt"}
+  - {name: m0.02_fc8, path: "outputs/E0043/matched-0.02/heads/loo-${stem}/s8-tmpl-fb_mixr-fc8.pt"}
+  - {name: m0.02_fc32, path: "outputs/E0043/matched-0.02/heads/loo-${stem}/s8-tmpl-fb_mixr-fc32.pt"}
+states:
+  - outputs/E0001/kodak/${stem}/lmbda-*
+fractions: [0.3]
+b_thresholds: [-3.0]

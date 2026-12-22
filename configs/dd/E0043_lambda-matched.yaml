@@ -1,0 +1,39 @@
+# E0043 part B: heads trained at one lambda (lam), leave-one-image-out over the Kodak development
+# six (each fold trains on the other five and kodim02, all at lam; E0001's states). s8-tmpl-fb
+# (E0026) mixr-fc8 / mixr-fc32, no gate. Run with lam=0.0001 / 0.0004 / 0.001 / 0.004 / 0.02; the
+# fold heads are then read at every lambda of their held-out image (E0043_lambda-matrix.yaml):
+# a training-lambda x test-lambda matrix at equal data.
+# (docs/experiments/E0043_lambda-transfer.md, scripts/dd/universal_head.py)
+exp_id: E0043
+lam: "0.001"
+name: matched-${lam}
+device: cuda
+train_states:
+  - outputs/E0001/kodak/kodim02/lmbda-${lam}
+loo_states:
+  - outputs/E0001/kodak/kodim01/lmbda-${lam}
+  - outputs/E0001/kodak/kodim03/lmbda-${lam}
+  - outputs/E0001/kodak/kodim08/lmbda-${lam}
+  - outputs/E0001/kodak/kodim13/lmbda-${lam}
+  - outputs/E0001/kodak/kodim19/lmbda-${lam}
+  - outputs/E0001/kodak/kodim23/lmbda-${lam}
+arm: float
+seed: 0
+max_gb: 2.5
+value: cres
+T: 4.0
+alpha0: 0.05
+gamma0: 0.25
+level_by: ds
+train_per_state: 131072
+train_steps: 3000
+train_lr: 0.01
+batch: 524288
+bits_per_param: 10
+adapt: []
+refs:
+  - {name: s8-tmpl-fb, rule: {name: s8t-k8, kind: search, key: tmpl, radius: 8, k: 8},
+     feedback: [hit_local, arm_hit_local, rescue_local, fa_local, armwrong_n], feedback_radius: 8}
+heads:
+  - {name: mixr-fc8, head: mixr, kind: mlp, hidden: 8, cands: true, refs: [s8-tmpl-fb]}
+  - {name: mixr-fc32, head: mixr, kind: mlp, hidden: 32, cands: true, refs: [s8-tmpl-fb]}

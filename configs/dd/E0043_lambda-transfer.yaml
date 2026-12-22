@@ -1,0 +1,46 @@
+# E0043 part A: the shared heads trained at lambda 1e-3, evaluated on the Kodak development six at
+# the five lambdas of E0001 (fixed latents, no training). E0037's sparse heads (fbg: 18 Kodak
+# states, trained under the gate, gated feedback; read under the gate), E0026's dense fb8, and
+# E0031's dense heads of 18 and of 82 states (65536 symbols per state, the same features).
+# (docs/experiments/E0043_lambda-transfer.md, scripts/dd/sparse_dd.py)
+exp_id: E0043
+name: transfer
+device: cpu
+seed: 0
+heads:
+  - {name: fbg-s0_fc8, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s0_fc32, path: outputs/E0037/sparse-fb-s0/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg-s1_fc8, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s1_fc32, path: outputs/E0037/sparse-fb-s1/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: fbg-s2_fc8, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc8.pt}
+  - {name: fbg-s2_fc32, path: outputs/E0037/sparse-fb-s2/heads/s8-tmpl-fbg_mixr-fc32.pt}
+  - {name: densefb-s0_fc8, path: outputs/E0026/feedback/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: densefb-s1_fc8, path: outputs/E0026/feedback-s1/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: densefb-s2_fc8, path: outputs/E0026/feedback-s2/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: dn18-s0_fc8, path: outputs/E0031/n18-s0/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: dn18-s0_fc32, path: outputs/E0031/n18-s0/heads/s8-tmpl-fb_mixr-fc32.pt}
+  - {name: dn18-s0_fc32-bsd, path: outputs/E0031/n18-s0/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: dn18-s1_fc8, path: outputs/E0031/n18-s1/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: dn18-s1_fc32, path: outputs/E0031/n18-s1/heads/s8-tmpl-fb_mixr-fc32.pt}
+  - {name: dn18-s1_fc32-bsd, path: outputs/E0031/n18-s1/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: dn18-s2_fc8, path: outputs/E0031/n18-s2/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: dn18-s2_fc32, path: outputs/E0031/n18-s2/heads/s8-tmpl-fb_mixr-fc32.pt}
+  - {name: dn18-s2_fc32-bsd, path: outputs/E0031/n18-s2/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: dn82-s0_fc8, path: outputs/E0031/n82-s0/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: dn82-s0_fc32, path: outputs/E0031/n82-s0/heads/s8-tmpl-fb_mixr-fc32.pt}
+  - {name: dn82-s0_fc32-bsd, path: outputs/E0031/n82-s0/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: dn82-s1_fc8, path: outputs/E0031/n82-s1/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: dn82-s1_fc32, path: outputs/E0031/n82-s1/heads/s8-tmpl-fb_mixr-fc32.pt}
+  - {name: dn82-s1_fc32-bsd, path: outputs/E0031/n82-s1/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+  - {name: dn82-s2_fc8, path: outputs/E0031/n82-s2/heads/s8-tmpl-fb_mixr-fc8.pt}
+  - {name: dn82-s2_fc32, path: outputs/E0031/n82-s2/heads/s8-tmpl-fb_mixr-fc32.pt}
+  - {name: dn82-s2_fc32-bsd, path: outputs/E0031/n82-s2/heads/s8-tmpl-fb_mixr-fc32-bsd.pt}
+states:
+  - outputs/E0001/kodak/kodim01/lmbda-*
+  - outputs/E0001/kodak/kodim03/lmbda-*
+  - outputs/E0001/kodak/kodim08/lmbda-*
+  - outputs/E0001/kodak/kodim13/lmbda-*
+  - outputs/E0001/kodak/kodim19/lmbda-*
+  - outputs/E0001/kodak/kodim23/lmbda-*
+fractions: [0.3]
+b_thresholds: [-3.0]
