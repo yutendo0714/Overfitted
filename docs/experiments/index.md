@@ -15,3 +15,4 @@
 | [E0006](E0006_dd-finetune.md) | 2026-12-22 | P01 | J2 vs J0+: 収束済み Cool-chic を DD レートあり/なしで fine-tune する対比較 | running | - |
 | [E0007](E0007_dd-screen-content.md) | 2026-12-22 | P01 | スクリーンコンテンツ (MLSCID) での DD: 自己相似性が高い画像で効くか | 中止 (対象を自然画像に限定) | - |
 | [E0008](E0008_dd-hard-softround.md) | 2026-12-22 | P01 | H-M: softround での DD の評価のずれ (連続値 vs 整数) を直すと、潜在の適応で DD が効くか | running | - |
+| [E0009](E0009_image-selfsim.md) | 2026-12-22 | P01 | 自然画像の非局所自己相似度 (画素領域, 16x16 ブロックの因果的最良一致) による層別の基準づくり | planned | - |
