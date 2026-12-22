@@ -182,7 +182,16 @@ class DDParams(nn.Module):
         self.head_feedback = [n for n in lg.FEEDBACK if n in fb and (sel is None or n in sel)]
         self.head_fb_radius = int(ref.get("feedback_radius", 8))
         self.head_cands = bool(spec.get("cands"))
-        n_in = len(self.head_names) + len(self.head_feedback) + 2 * int(rule["k"]) * self.head_cands
+        extra = list(spec.get("cand_extra") or [])  # per-candidate inputs (E0032)
+        if extra and not self.head_cands:
+            raise ValueError(f"{path}: cand_extra goes with cands")
+        if set(extra) - set(lg.CAND_EXTRA):
+            raise ValueError(
+                f"{path}: unknown candidate inputs {sorted(set(extra) - set(lg.CAND_EXTRA))}"
+            )
+        self.head_cand_extra = extra
+        n_cand_in = (2 + len(extra)) * int(rule["k"]) * self.head_cands
+        n_in = len(self.head_names) + len(self.head_feedback) + n_cand_in
         if n_in != int(ck["n_in"]):
             raise ValueError(f"{path}: {ck['n_in']} inputs, the DD would give it {n_in}")
         self.head_level_by = hc["level_by"]
@@ -192,15 +201,18 @@ class DDParams(nn.Module):
             raise ValueError(f"unknown head_adapt {adapt!r}")
         self._add("head_bias", lg.output_bias(model).numel(), adapt == "bias")
 
-    def head_outputs(self, feats: Tensor, centres: Tensor, w: Tensor, mu: Tensor, b: Tensor):
-        """[n_out, H, W] outputs of the shared head (alpha logit, log width, [d, s])."""
+    def head_outputs(
+        self, feats: Tensor, centres: Tensor, w: Tensor, mu: Tensor, b: Tensor, extra=()
+    ):
+        """[n_out, H, W] outputs of the shared head (alpha logit, log width, [d, s]); extra:
+        the per-candidate inputs [K, H, W] in the order of the head's cand_extra."""
         head = self.head
         if next(head.parameters()).device != feats.device:
             head.to(feats.device)
         xin = [feats.flatten(1)]
         if self.head_cands:  # learned_gate.candidate_inputs
             off = ((centres - mu[None]) / b[None]).clamp(-8, 8) / 4 * (w > 0)
-            xin += [off.flatten(1), w.flatten(1)]
+            xin += [off.flatten(1), w.flatten(1)] + [e.flatten(1) for e in extra]
         x = torch.cat(xin).T
         raw = head._raw(x) + self.scale * self.head_bias
         return raw.T.reshape(-1, *mu.shape)
@@ -253,6 +265,8 @@ class DDParams(nn.Module):
             out = {"head": self.head_path, "head_kind": self.head_kind}
             if self.head_feedback:
                 out["head_feedback"] = self.head_feedback
+            if self.head_cand_extra:
+                out["head_cand_extra"] = self.head_cand_extra
             out["head_bias"] = (s * self.head_bias).tolist()
             return out
         if "weights" in self.learn:
@@ -349,7 +363,7 @@ def _grid_rate(x: Tensor, mu: Tensor, scale: Tensor, cfg: dict, i: int) -> Tenso
     return -torch.log2(torch.clamp_min(p, 2**-16))
 
 
-_CACHE: dict[int, tuple] = {}  # grid index -> (fingerprint, q, valid, dist, r)
+_CACHE: dict[int, tuple] = {}  # grid index -> (fingerprint, q, valid, dist, r, spatial dist)
 SEARCHED = ("search", "random")  # rules whose candidate positions are cached between refreshes
 RULES = ("window", *SEARCHED, "self")
 _TRAIN_STEP = 0
@@ -379,7 +393,8 @@ def _search(grids_r: list[Tensor], i: int, cfg: dict):
         idx = random_offsets(gath, int(cfg["k"]), gen)
         q, valid = gath.flat_index(idx)
         d_sp = torch.tensor([math.hypot(dy, dx) for dy, dx in offs], device=g.device)
-        return q, valid, d_sp[idx.clamp_min(0)], gath.r
+        sd = d_sp[idx.clamp_min(0)]
+        return q, valid, sd, gath.r, sd
     feats = []
     key = cfg.get("key", "coarse+tmpl")
     if "coarse" in key:
@@ -397,11 +412,13 @@ def _search(grids_r: list[Tensor], i: int, cfg: dict):
     gath = Gatherer((h, w), offs, g.device)
     idx, dist = search_topk(gath, torch.stack(feats), int(cfg["k"]))
     q, valid = gath.flat_index(idx)
-    return q, valid, dist, gath.r
+    d_sp = torch.tensor([math.hypot(dy, dx) for dy, dx in offs], device=g.device)
+    return q, valid, dist, gath.r, d_sp[idx.clamp_min(0)]
 
 
 def _search_candidates(xi: Tensor, mi: Tensor, si: Tensor, i: int, grids_r: list[Tensor]):
-    """Values (differentiable), validity and distances of the searched candidates of grid i."""
+    """Values (differentiable), validity, key distances and spatial distances of the searched
+    candidates of grid i."""
     global _CACHE
     fp = _fingerprint(xi.detach())
     cached = _CACHE.get(i)
@@ -412,8 +429,8 @@ def _search_candidates(xi: Tensor, mi: Tensor, si: Tensor, i: int, grids_r: list
     )
     if stale:
         found = _search(grids_r, i, CONFIG)
-        _CACHE[i] = cached = (fp, *found) if found is not None else (fp, None, None, None, 0)
-    _, q, valid, dist, r = cached
+        _CACHE[i] = cached = (fp, *found) if found is not None else (fp, None, None, None, 0, None)
+    _, q, valid, dist, r, sd = cached
     if q is None:
         return None
 
@@ -421,10 +438,10 @@ def _search_candidates(xi: Tensor, mi: Tensor, si: Tensor, i: int, grids_r: list
         return F.pad(v[None, None], (r, r, r, r))[0, 0].flatten()[q]
 
     x_dd = _ste_round(xi) if CONFIG.get("hard") else xi
-    return take(x_dd), take(mi), take(si), valid.float(), dist
+    return take(x_dd), take(mi), take(si), valid.float(), dist, sd
 
 
-def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
+def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, sd, cfg, i):
     x_dd = _ste_round(x) if cfg.get("hard") else x  # value seen by the dictionary part
     value = cfg.get("value", "raw")
     if value == "raw":
@@ -446,7 +463,7 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
         base = -dist / float(cfg["T"]) if cfg.get("weight", "uniform") == "exp" else None
         wk = _weights(base, valid, i)
     if _ACTIVE is not None and _ACTIVE.head is not None:
-        return _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i)
+        return _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i, scs, valid, sd)
     feats = None
     if _ACTIVE is not None and _ACTIVE.feat_names:  # decoder-side gate features (E0019)
         from ..dd.learned_gate import gate_features
@@ -462,9 +479,10 @@ def _mixture_rate(x, mu, scale, p_arm, vals, mus, scs, valid, dist, cfg, i):
     return -torch.log2(torch.clamp_min(p, 2**-16))
 
 
-def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i):
+def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i, scs, valid, sd):
     """The mixture of the shared head (E0023): alpha, width [and the ARM refinement] per symbol,
-    from the same detached inputs as in the fixed-latent analysis (learned_gate.Gate.bits)."""
+    from the same detached inputs as in the fixed-latent analysis (learned_gate.Gate.bits).
+    scs / valid / sd: the candidates' own ARM widths, validity and spatial distances (E0032)."""
     from ..dd.learned_gate import feedback_features, gate_features
 
     d = _ACTIVE
@@ -475,7 +493,16 @@ def _head_rate(x, x_dd, mu, scale, p_arm, centers, wk, has, dist, i):
         t = torch.round(x.detach())
         fb = feedback_features(t, m, c, w, d.head_fb_radius, d.head_feedback)
         feats = torch.cat([feats, fb])
-    out = d.head_outputs(feats, c, w, m, b)
+    extra = []
+    for e in d.head_cand_extra:  # as learned_gate.collect(cand_extra=True)
+        if e == "b":
+            rel = torch.log2(scs.detach().clamp_min(1e-6) / b[None])
+            extra.append(rel.clamp(-4, 4) / 4 * valid)
+        elif sd is None:
+            raise ValueError("candidate input 'sd': the rule gives no spatial distances")
+        else:
+            extra.append(torch.log1p(sd) / 4 * valid)
+    out = d.head_outputs(feats, c, w, m, b, extra)
     a = torch.where(has, torch.sigmoid(out[0]), torch.zeros_like(x))
     width = d.head_g0 * torch.exp(out[1].clamp(-4, 4)) * scale
     if d.head_kind == "mixr":
@@ -524,7 +551,7 @@ def dd_compute_rate(x: Tensor, expectation: Tensor, scale: Tensor) -> Tensor:
             cand = _search_candidates(xi, mi, si, i, grids_r)
         elif on and rule == "self":
             one = torch.ones_like(xi)[None]
-            cand = (mi[None], mi[None], si[None], one, torch.zeros_like(one))
+            cand = (mi[None], mi[None], si[None], one, torch.zeros_like(one), None)
         if on and rule == "window":
             out.append(_grid_rate(xi, mi, si, CONFIG, i).reshape(-1))
         elif cand is not None:

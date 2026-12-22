@@ -211,11 +211,13 @@ def test_feature_gate_config_is_checked():
 SEARCH = {"rule": "search", "k": 4, "key": "tmpl", "radius": 2, "refresh": 1, "value": "cres"}
 
 
-def _save_head(path, head="mixr", k=4, randomise=False, feedback=(), n_in=None):
+def _save_head(path, head="mixr", k=4, randomise=False, feedback=(), n_in=None, cand_extra=()):
     from overfitted.dd import learned_gate as lg
 
     spec = {"name": "h", "head": head, "kind": "mlp", "hidden": 4, "cands": True}
-    n_in = n_in or len(lg.FEATURES_DICT) + len(feedback) + 2 * k
+    if cand_extra:
+        spec["cand_extra"] = list(cand_extra)
+    n_in = n_in or len(lg.FEATURES_DICT) + len(feedback) + (2 + len(cand_extra)) * k
     torch.manual_seed(1)
     model = lg.make_head(spec, n_in, alpha0=0.1, g0=0.5)
     if randomise:
@@ -273,10 +275,18 @@ def test_shared_head_bias_gets_gradients(grids, tmp_path):
     assert len(summary["head_bias"]) == 4
 
 
-@pytest.mark.parametrize("feedback", [(), ("hit_local", "arm_hit_local", "armwrong_n")])
-def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback):
+@pytest.mark.parametrize(
+    "feedback,cand_extra",
+    [
+        ((), ()),
+        (("hit_local", "arm_hit_local", "armwrong_n"), ()),
+        ((), ("b", "sd")),
+        (("hit_local",), ("sd",)),
+    ],
+)
+def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback, cand_extra):
     """Per symbol, the DD rate with a head = learned_gate's bits of the same head (E0022),
-    also with causal feedback features (E0026)."""
+    also with causal feedback features (E0026) and per-candidate inputs (E0032)."""
     from types import SimpleNamespace
 
     from overfitted.dd import learned_gate as lg
@@ -284,8 +294,10 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
     from overfitted.dd.mixture import laplace_bin
 
     sizes, x, mu, scale = grids
-    model = _save_head(tmp_path / "h.pt", "mixr", randomise=True, feedback=feedback)
-    if feedback:  # the feedback columns must matter
+    model = _save_head(
+        tmp_path / "h.pt", "mixr", randomise=True, feedback=feedback, cand_extra=cand_extra
+    )
+    if feedback or cand_extra:  # the feedback / extra candidate columns must matter
         torch.nn.init.normal_(model.net[0].weight, std=0.5)
         torch.save(
             torch.load(tmp_path / "h.pt") | {"state_dict": model.state_dict()}, tmp_path / "h.pt"
@@ -307,15 +319,31 @@ def test_shared_head_matches_the_fixed_latent_analysis(grids, tmp_path, feedback
     rule = {"name": "s", "kind": "search", "key": "tmpl", "radius": 2, "k": 4}
     names = [n for n in lg.FEEDBACK if n in feedback]
     s = lg.collect(
-        grid_inputs, rule, value="cres", T=1.0, level_by="ds", feedback=names, feedback_radius=3
+        grid_inputs,
+        rule,
+        value="cres",
+        T=1.0,
+        level_by="ds",
+        feedback=names,
+        feedback_radius=3,
+        cand_extra=bool(cand_extra),
     )
     spec = {"head": "mixr", "kind": "mlp", "hidden": 4, "cands": True}
+    if cand_extra:
+        spec["cand_extra"] = list(cand_extra)
     sh, _ = lg.head_symbols(s, spec, (*lg.FEATURES_DICT, *names))
     with torch.no_grad():
         want = model.bits(sh)
     assert torch.allclose(got, want, atol=1e-4)
     if feedback:
         assert dd_patch._ACTIVE.summary()["head_feedback"] == names
+    if cand_extra:
+        assert dd_patch._ACTIVE.summary()["head_cand_extra"] == list(cand_extra)
+        # the extra columns are used: without them (zeroed) the rates differ
+        sh0 = lg.with_inputs(sh, sh.x.clone())
+        sh0.x[:, -len(cand_extra) * 4 :] = 0
+        with torch.no_grad():
+            assert not torch.allclose(model.bits(sh0), want, atol=1e-4)
 
 
 def test_shared_head_config_is_checked(grids, tmp_path):
@@ -326,7 +354,7 @@ def test_shared_head_config_is_checked(grids, tmp_path):
         with pytest.raises(ValueError):
             dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
     cfg = CFG | SEARCH | {"head": str(tmp_path / "bad.pt")}
-    for kw in ({"n_in": 99}, {"feedback": ("hit_local", "nope")}):
+    for kw in ({"n_in": 99}, {"feedback": ("hit_local", "nope")}, {"cand_extra": ("b", "nope")}):
         _save_head(tmp_path / "bad.pt", **kw)
         with pytest.raises(ValueError):  # inputs that the DD does not compute
             dd_patch.DDParams(dd_patch._n_candidates(sizes, cfg), cfg)
