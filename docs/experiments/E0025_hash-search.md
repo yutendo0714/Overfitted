@@ -5,9 +5,9 @@
 | ID | E0025 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0025](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0025) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `b106a61` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/dd/E0025_hash-search.yaml`](../../configs/dd/E0025_hash-search.yaml) |
 | コマンド | `python scripts/dd/universal_head.py configs/dd/E0025_hash-search.yaml` (tmux の `E0025-hash`) |
 | 出力 | `outputs/E0025/hash-search/rows.csv` |
