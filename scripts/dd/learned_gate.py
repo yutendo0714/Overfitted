@@ -14,7 +14,6 @@ the states already written to parts/.
 """
 
 import argparse
-import dataclasses
 import glob
 import json
 import time
@@ -50,30 +49,14 @@ def state_rows(wd: str, cfg: dict, device: str) -> list[dict]:
         for gsp in cfg["gates"]:
             if gsp.get("refs") and ref["name"] not in gsp["refs"]:
                 continue
-            # a subset of the features (e.g. only the ARM's: the gate of the fine-tuned DD)
-            names = [n for n in all_names if n in gsp.get("features", all_names)]
-            x = s.x[:, [all_names.index(n) for n in names]]
-            if gsp.get("cands"):  # + the candidate values and weights themselves (E0021)
-                x = torch.cat([x, lg.candidate_inputs(s)], 1)
-            sg = dataclasses.replace(s, x=x)
-            head = gsp.get("head", "mix")
+            # a subset of the features (e.g. only the ARM's: the gate of the fine-tuned DD),
+            # + the candidate values and weights themselves (E0021, "cands")
+            sg, names = lg.head_symbols(s, gsp, all_names)
+            head = gsp.get("head", "mix")  # mixr: ARM component refined; param*: no copy (E0021)
             torch.manual_seed(int(cfg["seed"]))
-            if head in ("mix", "mixr"):  # mixr: the ARM component is refined too
-                model = lg.Gate(
-                    x.shape[1],
-                    gsp["kind"],
-                    hidden=int(gsp.get("hidden", 8)),
-                    alpha0=float(cfg["alpha0"]),
-                    g0=float(cfg["gamma0"]),
-                    refine=head == "mixr",
-                )
-            elif head in ("param1", "param2"):  # Gate B: no copy of candidate values
-                model = lg.ParamHead(
-                    x.shape[1], gsp["kind"], hidden=int(gsp.get("hidden", 8)), n_comp=int(head[-1])
-                )
-            else:
-                raise ValueError(f"unknown head {head!r}")
-            model = model.to(device)
+            model = lg.make_head(
+                gsp, sg.x.shape[1], alpha0=float(cfg["alpha0"]), g0=float(cfg["gamma0"])
+            ).to(device)
             hist = lg.fit(sg, model, steps=int(cfg["steps"]), lr=float(gsp.get("lr", cfg["lr"])))
             mix = lg.total_bits(sg, model)
             n_par = model.n_params()

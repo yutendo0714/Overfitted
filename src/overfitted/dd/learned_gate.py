@@ -106,14 +106,31 @@ def gate_features(
     return torch.stack([out[k] for k in order if k in names])
 
 
-def features(gi: GridInputs, ctr: Tensor | None, w: Tensor | None, dist: Tensor | None) -> Tensor:
-    """[H*W, F] features of one grid (FEATURES_DICT with candidates, else FEATURES_SELF)."""
-    f = gate_features(gi.mu, gi.b, ctr, w, dist, gi.grid.index / 10)
+def features(
+    gi: GridInputs,
+    ctr: Tensor | None,
+    w: Tensor | None,
+    dist: Tensor | None,
+    level_by: str = "index",
+) -> Tensor:
+    """[H*W, F] features of one grid (FEATURES_DICT with candidates, else FEATURES_SELF).
+    level_by: "index" (Cool-chic's grid index / 10, hyperlatents interleaved: E0019-E0021, the
+    fine-tuned DD) or "ds" (the grid's log2 downsampling / 10: the same meaning in every image
+    size, for heads shared across images, E0022)."""
+    if level_by not in ("index", "ds"):
+        raise ValueError(f"unknown level_by {level_by!r}")
+    level = (gi.grid.index if level_by == "index" else gi.grid.downsampling) / 10
+    f = gate_features(gi.mu, gi.b, ctr, w, dist, level)
     return f.flatten(1).T
 
 
 def collect(
-    grids: list[GridInputs], rule: dict | None, value: str = "cres", T: float = 4.0, seed: int = 0
+    grids: list[GridInputs],
+    rule: dict | None,
+    value: str = "cres",
+    T: float = 4.0,
+    seed: int = 0,
+    level_by: str = "index",
 ) -> Symbols:
     """Symbols of `grids` with their candidates under `rule` (None: self, no dictionary)."""
     parts = []
@@ -121,7 +138,7 @@ def collect(
         if rule is None:
             ctr, w, dist = gi.mu[None], torch.ones_like(gi.mu)[None], None
             has = torch.ones_like(gi.mu, dtype=torch.bool)
-            x = features(gi, None, None, None)
+            x = features(gi, None, None, None, level_by)
         else:
             c = gather_candidates(gi, rule, seed)
             if c is None:  # no causal offset at all (tiny grid): ARM only
@@ -133,7 +150,7 @@ def collect(
                 w, _ = normalize(torch.exp(-c.dist / T), c.valid)
                 dist = c.dist
             has = w.sum(0) > 0
-            x = features(gi, ctr, w, dist)
+            x = features(gi, ctr, w, dist, level_by)
             del c
         parts.append((gi.t, gi.mu, gi.b, gi.p_arm, ctr.flatten(1), w.flatten(1), has.flatten(), x))
     k = max(p[4].shape[0] for p in parts)
@@ -286,6 +303,36 @@ def with_inputs(s: Symbols, x: Tensor) -> Symbols:
     return dataclasses.replace(s, x=x)
 
 
+def head_symbols(s: Symbols, spec: dict, all_names) -> tuple[Symbols, list[str]]:
+    """The symbols with the inputs of the head `spec`: the features named in spec["features"]
+    (default all of `all_names`, the columns of s.x), plus the candidates (spec["cands"])."""
+    names = [n for n in all_names if n in spec.get("features", all_names)]
+    x = s.x[:, [list(all_names).index(n) for n in names]]
+    if spec.get("cands"):
+        x = torch.cat([x, candidate_inputs(s)], 1)
+    return with_inputs(s, x), names
+
+
+def make_head(spec: dict, n_in: int, alpha0: float = 0.05, g0: float = 0.25) -> nn.Module:
+    """A Gate (spec["head"] mix / mixr) or a ParamHead (param1 / param2) of kind spec["kind"]."""
+    head = spec.get("head", "mix")
+    hidden = int(spec.get("hidden", 8))
+    if head in ("mix", "mixr"):
+        return Gate(n_in, spec["kind"], hidden=hidden, alpha0=alpha0, g0=g0, refine=head == "mixr")
+    if head in ("param1", "param2"):
+        return ParamHead(n_in, spec["kind"], hidden=hidden, n_comp=int(head[-1]))
+    raise ValueError(f"unknown head {head!r}")
+
+
+def output_bias(model: nn.Module) -> nn.Parameter:
+    """The bias of the head's last layer (a Gate "single" is only that): what a shared head
+    adapts to one image at a cost of a few parameters (E0022)."""
+    net = getattr(model, "net", None)
+    if net is None:
+        return model.bias
+    return (net if isinstance(net, nn.Linear) else net[-1]).bias
+
+
 def total_bits(s: Symbols, model: nn.Module, chunk: int = 2**20) -> float:
     with torch.no_grad():
         tot = 0.0
@@ -295,11 +342,17 @@ def total_bits(s: Symbols, model: nn.Module, chunk: int = 2**20) -> float:
 
 
 def fit(
-    s: Symbols, model: nn.Module, steps: int = 400, lr: float = 2e-2, batch: int | None = 2**20
+    s: Symbols,
+    model: nn.Module,
+    steps: int = 400,
+    lr: float = 2e-2,
+    batch: int | None = 2**20,
+    params=None,
 ) -> list[float]:
     """Adam on the mean bits per symbol (random mini-batches of `batch` symbols, None: all).
-    `model` is a Gate (mixture) or a ParamHead; both have bits(symbols, slice)."""
-    opt = torch.optim.Adam(model.parameters(), lr=lr)
+    `model` is a Gate (mixture) or a ParamHead; both have bits(symbols, slice).
+    params: the parameters to fit (default all of the model's)."""
+    opt = torch.optim.Adam(model.parameters() if params is None else params, lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
     gen = torch.Generator(device=s.t.device).manual_seed(0)
     hist = []
@@ -316,6 +369,11 @@ def fit(
 
 def _subset(s: Symbols, n: int, gen: torch.Generator) -> Symbols:
     idx = torch.randint(0, s.n, (n,), device=s.t.device, generator=gen)
+    return select(s, idx)
+
+
+def select(s: Symbols, idx: Tensor) -> Symbols:
+    """The symbols `idx` (an index tensor on s's device)."""
     return Symbols(
         t=s.t[idx],
         mu=s.mu[idx],
@@ -325,4 +383,37 @@ def _subset(s: Symbols, n: int, gen: torch.Generator) -> Symbols:
         w=s.w[:, idx],
         has=s.has[idx],
         x=s.x[idx],
+    )
+
+
+def subsample(s: Symbols, n: int, seed: int = 0) -> Symbols:
+    """n symbols drawn without replacement (all of them if n >= s.n), in their original order."""
+    if n >= s.n:
+        return s
+    gen = torch.Generator(device="cpu").manual_seed(seed)
+    idx = torch.randperm(s.n, generator=gen)[:n].sort().values.to(s.t.device)
+    return select(s, idx)
+
+
+def to_device(s: Symbols, device) -> Symbols:
+    return Symbols(**{f.name: getattr(s, f.name).to(device) for f in dataclasses.fields(s)})
+
+
+def concat(parts: list[Symbols]) -> Symbols:
+    """The symbols of several states (images) as one set: pooled training of a shared head.
+    Candidate sets are padded to the largest K with zero weights."""
+    k = max(p.centres.shape[0] for p in parts)
+
+    def pad(a: Tensor) -> Tensor:
+        return torch.cat([a, a.new_zeros(k - a.shape[0], a.shape[1])]) if a.shape[0] < k else a
+
+    return Symbols(
+        t=torch.cat([p.t for p in parts]),
+        mu=torch.cat([p.mu for p in parts]),
+        b=torch.cat([p.b for p in parts]),
+        p_arm=torch.cat([p.p_arm for p in parts]),
+        centres=torch.cat([pad(p.centres) for p in parts], 1),
+        w=torch.cat([pad(p.w) for p in parts], 1),
+        has=torch.cat([p.has for p in parts]),
+        x=torch.cat([p.x for p in parts]),
     )

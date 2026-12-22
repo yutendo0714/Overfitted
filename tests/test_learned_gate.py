@@ -12,12 +12,13 @@ from overfitted.dd.mixture import laplace_bin, mix_bits, normalize
 RULE = {"name": "win1", "kind": "window", "radius": 1}
 
 
-def _grid(h: int, w: int, index: int, seed: int) -> GridInputs:
+def _grid(h: int, w: int, index: int, seed: int, ds: int | None = None) -> GridInputs:
+    ds = index if ds is None else ds
     g = torch.Generator().manual_seed(seed)
     t = torch.randint(-2, 3, (h, w), generator=g).float()
     mu = t + 0.6 * torch.randn(h, w, generator=g)
     b = 0.3 + torch.rand(h, w, generator=g)
-    grid = SimpleNamespace(index=index, name=f"y{index}", is_hyper=False)
+    grid = SimpleNamespace(index=index, downsampling=ds, name=f"y{ds}", is_hyper=False)
     return GridInputs(grid=grid, t=t, mu=mu, b=b, p_arm=laplace_bin(t, mu, b), coarse=None)
 
 
@@ -89,3 +90,60 @@ def test_refined_mixture_starts_at_the_plain_one(grids):
     before = lg.total_bits(s, refined)
     lg.fit(s, refined, steps=60, lr=2e-2, batch=None)
     assert lg.total_bits(s, refined) <= before + 1e-3
+
+
+def test_level_by_downsampling():
+    # a hyperlatent between the two main grids: index 2 is the second main grid, downsampling 1
+    grids = [_grid(16, 20, 0, 0, ds=0), _grid(8, 10, 2, 1, ds=1)]
+    lev = lg.FEATURES_DICT.index("level")
+    by_index = lg.collect(grids, RULE, value="raw", T=1.0).x[:, lev]
+    by_ds = lg.collect(grids, RULE, value="raw", T=1.0, level_by="ds").x[:, lev]
+    n0 = grids[0].t.numel()
+    assert torch.equal(by_index[n0:], torch.full_like(by_index[n0:], 0.2))
+    assert torch.equal(by_ds[n0:], torch.full_like(by_ds[n0:], 0.1))
+    assert torch.equal(by_index[:n0], by_ds[:n0])
+    with pytest.raises(ValueError):
+        lg.collect(grids, RULE, level_by="size")
+
+
+def test_concat_and_subsample(grids):
+    a = lg.collect(grids[:1], RULE, value="raw", T=1.0)
+    b = lg.collect(grids[1:], RULE, value="raw", T=1.0)
+    both = lg.collect(grids, RULE, value="raw", T=1.0)
+    cat = lg.concat([a, b])
+    for f in ("t", "mu", "b", "p_arm", "centres", "w", "has", "x"):
+        assert torch.equal(getattr(cat, f), getattr(both, f)), f
+    sub = lg.subsample(both, 50, seed=3)
+    assert sub.n == 50 and sub.centres.shape == (both.centres.shape[0], 50)
+    assert torch.equal(sub.t, lg.subsample(both, 50, seed=3).t)
+    assert lg.subsample(both, both.n + 1) is both
+    # padding: a set with fewer candidates (search, k = 2) pooled with the window's gets zeros
+    rule = {"name": "s2", "kind": "search", "key": "tmpl", "radius": 2, "k": 2}
+    few = lg.collect(grids[:1], rule, value="raw", T=1.0)
+    assert few.centres.shape[0] == 2 < b.centres.shape[0]
+    mixed = lg.concat([few, b])
+    assert mixed.centres.shape[0] == b.centres.shape[0]
+    assert (mixed.w[2:, : few.n] == 0).all()
+
+
+@pytest.mark.parametrize("head", ["mix", "mixr", "param1", "param2"])
+def test_bias_only_adaptation(grids, head):
+    s = lg.collect(grids, RULE, value="raw", T=1.0)
+    spec = {"head": head, "kind": "mlp", "hidden": 4, "cands": True}
+    sh, names = lg.head_symbols(s, spec, lg.FEATURES_DICT)
+    assert names == list(lg.FEATURES_DICT)
+    assert sh.x.shape[1] == len(lg.FEATURES_DICT) + 2 * s.centres.shape[0]
+    torch.manual_seed(0)
+    model = lg.make_head(spec, sh.x.shape[1])
+    lg.fit(sh, model, steps=20, lr=0.05)  # a "shared" head
+    before = {k: v.clone() for k, v in model.state_dict().items()}
+    for q in model.parameters():
+        q.requires_grad_(False)
+    bias = lg.output_bias(model)
+    bias.requires_grad_(True)
+    b0 = lg.total_bits(sh, model)
+    lg.fit(sh, model, steps=30, lr=0.02, params=[bias])
+    assert lg.total_bits(sh, model) <= b0 + 1e-3
+    after = model.state_dict()
+    changed = [k for k in before if not torch.equal(before[k], after[k])]
+    assert changed == ["net.2.bias"]
