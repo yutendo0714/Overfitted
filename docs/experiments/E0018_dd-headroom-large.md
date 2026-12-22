@@ -5,9 +5,9 @@
 | ID | E0018 |
 | 日付 | 2026-12-22 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0018](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0018) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `c9e7ad6` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/dd/E0018_sweep-large.yaml`](../../configs/dd/E0018_sweep-large.yaml) |
 | コマンド | `scripts/tmux/run.sh E0018-sweep python scripts/dd/headroom.py configs/dd/E0018_sweep-large.yaml` (E0013 の符号化が終わった分から。再実行すると終わった状態は飛ばす) |
 | 出力 | `outputs/E0018/sweep-large/rows.csv.gz` |
