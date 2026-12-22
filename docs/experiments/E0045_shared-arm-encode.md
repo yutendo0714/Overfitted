@@ -49,6 +49,10 @@ E0044 (固定潜在) では、画像をまたいで学習した共有 ARM は、
     ARM のビットを消しただけでどこまで行くか (潜在と合成だけで合わせる) を測る。
   - 書き出し: `python scripts/arm/export_arm.py own outputs/E0001/kodak/<画像>/lmbda-0.02 outputs/E0045/arms/own-<画像>-lmbda-0.02.pt` (kodim01・kodim23・kodim02)、
     `python scripts/arm/export_arm.py init outputs/E0001/kodak/kodim01/lmbda-0.02 outputs/E0045/arms/init-s0.pt --seed 0`。
+- パラメトリックな対照 (8 本のあとに回す): ARM を小さくして、画像ごとに送る。合成は HOP のまま。
+  - hop-armmop: Cool-chic の mop の ARM (空間の文脈 10、IFCE の出力 4、幅 14)。
+  - hop-armlop: lop の ARM (文脈 6、IFCE の出力 2、幅 8。ARM・IFCE のパラメータは HOP の約 1/5)。
+  - 「ARM のビットを減らすだけなら、小さい ARM を送れば足りる」のか、共有 ARM でしか取れない分があるのかを分ける。
 - 比較: E0001 の HOP の J (エンコーダ側、ARM・IFCE のビット込み)。
   - あわせて、E0001 から ARM・IFCE のビットだけを引いた J も見る (「画像ごとの ARM がただで送れたら」の参考値。実在しない上限)。
 - 実装の確認: 共有 ARM を Cool-chic の ARM・IFCE に入れると、Cool-chic の計算するビットが共有 ARM 自身のビットと一致する (`tests/test_shared_arm_patch.py`)。

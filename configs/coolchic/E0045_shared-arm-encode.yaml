@@ -23,3 +23,7 @@ variants:
   - {name: hop-ownarm, shared_arm: "outputs/E0045/arms/own-{image}-lmbda-{lmbda}.pt"}
   - {name: hop-kodim02arm, shared_arm: "outputs/E0045/arms/own-kodim02-lmbda-{lmbda}.pt"}
   - {name: hop-initarm, shared_arm: outputs/E0045/arms/init-s0.pt}
+# Parametric controls (run after the eight above): a smaller per-image ARM, sent as usual, on HOP's
+# synthesis: the ARM + IFCE sizes of Cool-chic's mop (10 + 4 = 14 wide) and lop (6 + 2 = 8) presets
+  - {name: hop-armmop, extra_args: ["--arm_residue=10,2/stabiliser", "--output_feature_ifce_residue=4"]}
+  - {name: hop-armlop, extra_args: ["--arm_residue=6,2/stabiliser", "--output_feature_ifce_residue=2"]}
