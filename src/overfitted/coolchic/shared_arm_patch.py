@@ -21,6 +21,16 @@ The shared weights are quantized once, at load, with the finest steps of Cool-ch
 a decoder would hold. After rdoq_model the ARM is checked to still equal them, bit for bit.
 The bitstream still carries this ARM so that cc_encode.py decodes it as usual: its file size
 includes those bits; compare on the encoder side (results_encoder.tsv).
+
+Switch mode (E0047), enable(path, switch={"after_phase": 0, "itr": 3000, "lr": 0.003}): the ARM is
+Cool-chic's own, trained as usual through the warm-up and the main training phases up to
+after_phase; then it is replaced by the shared ARM and frozen, and an extra phase of itr
+iterations (lr cosine from lr; the soft-rounding temperature and noise where that phase ended)
+lets the latents and the synthesis adapt to it before the remaining phases (the hard-rounding
+one). With switch["keep"] (and no path), the ARM is not replaced but frozen as it is at the switch
+(on the finest q-step grid): the run's own ARM, not sent (the oracle). Encoding a frame with a
+frozen ARM from the start leaves the latents far from where a jointly trained ARM takes them
+(E0045); the switch keeps that path.
 """
 
 from pathlib import Path
@@ -134,6 +144,35 @@ def _without_shared(fn):
     return wrapped
 
 
+def state_from(cc) -> tuple[dict, list[int]]:
+    """cc's ARM + IFCE in shared_arm.SharedArm's names, and the grids with an IFCE."""
+    arm_sd = {k: v.detach().cpu().clone() for k, v in cc.arm.state_dict().items()}
+    n_lin = len({k.split(".")[1] for k in arm_sd if k.startswith("mlp.")})
+    n_hidden = n_lin - 1
+    sd = {}
+    for p in ("weight", "bias"):
+        for i in range(n_hidden):
+            sd[f"hidden.{i}.{p}"] = arm_sd[f"mlp.{2 * i}.{p}"]
+        sd[f"out.{p}"] = arm_sd[f"mlp.{2 * n_hidden}.{p}"]
+        sd[f"stab.{p}"] = arm_sd[f"stabiliser_branch.{p}"]
+    ifce_grids = sorted(cc.ifce.index_to_arm) if cc.ifce is not None else []
+    for k, g in enumerate(ifce_grids):
+        lin = cc.ifce.arms[cc.ifce.index_to_arm[g]].mlp[0]
+        sd[f"ifce.{k}.weight"] = lin.weight.detach().cpu().clone()
+        sd[f"ifce.{k}.bias"] = lin.bias.detach().cpu().clone()
+    return sd, ifce_grids
+
+
+def _switch(cc, keep: bool) -> None:
+    """Replace cc's ARM + IFCE by the shared one (or, with keep, by itself on the finest q-step
+    grid), frozen; with keep, that ARM becomes the reference of the checks."""
+    global _SHARED
+    if keep:
+        sd, ifce_grids = state_from(cc)
+        _SHARED = {"state_dict": _quantize_state(sd), "ifce_grids": ifce_grids, "path": "keep"}
+    _load_into(cc)
+
+
 def _load_into(cc) -> None:
     if _SHARED is None or cc.arm is None:
         return
@@ -164,21 +203,25 @@ def getattr_path(module, dotted: str):
     return obj
 
 
-def enable(path: str | Path) -> None:
+def enable(path: str | Path | None, switch: dict | None = None) -> None:
     global _SHARED
     from coolchic.component.core import coolchic as ccmod
     from coolchic.component.core.types import DescriptorNN
 
-    ck = torch.load(path, map_location="cpu", weights_only=False)
-    spec, shape = ck["spec"], ck["shape"]
-    if spec.get("grid_onehot"):
-        raise ValueError(f"{path}: a grid one-hot does not fit Cool-chic's ARM")
-    ifce_grids = [g for g, c in enumerate(shape["n_ifce_in"]) if c > 0]
-    _SHARED = {
-        "state_dict": _quantize_state(ck["state_dict"]),
-        "ifce_grids": ifce_grids,
-        "path": str(path),
-    }
+    keep = bool(switch and switch.get("keep"))
+    if keep == (path is not None):
+        raise ValueError("give a shared ARM, or switch with keep (the run's own ARM), not both")
+    if path is not None:
+        ck = torch.load(path, map_location="cpu", weights_only=False)
+        spec, shape = ck["spec"], ck["shape"]
+        if spec.get("grid_onehot"):
+            raise ValueError(f"{path}: a grid one-hot does not fit Cool-chic's ARM")
+        ifce_grids = [g for g, c in enumerate(shape["n_ifce_in"]) if c > 0]
+        _SHARED = {
+            "state_dict": _quantize_state(ck["state_dict"]),
+            "ifce_grids": ifce_grids,
+            "path": str(path),
+        }
 
     cls = ccmod.CoolChicEncoder
     if getattr(cls, "_shared_arm_patched", False):
@@ -199,8 +242,9 @@ def enable(path: str | Path) -> None:
             per_module.set_value(DescriptorNN(weight=0.0, bias=0.0), name)
         return per_module, per_module.sum()
 
-    cls.__init__ = __init__
-    cls.reinitialize_parameters = reinitialize_parameters
+    if switch is None:
+        cls.__init__ = __init__
+        cls.reinitialize_parameters = reinitialize_parameters
     cls.get_network_rate = get_network_rate
     cls._shared_arm_patched = True
 
@@ -208,3 +252,42 @@ def enable(path: str | Path) -> None:
 
     video.quantize_model = _without_shared(video.quantize_model)
     video.rdoq_model = _without_shared(video.rdoq_model)
+    if switch is not None:
+        video.train = _with_switch(video.train, switch)
+
+
+def _with_switch(train, switch: dict):
+    """video.train (one call per main training phase), switching the ARM after the phase
+    switch["after_phase"] and running the extra phase."""
+    import dataclasses
+
+    after, calls = int(switch.get("after_phase", 0)), {"n": 0}
+    keep = bool(switch.get("keep"))
+
+    def wrapped(frame_encoder, frame, training_phase):
+        out = train(frame_encoder=frame_encoder, frame=frame, training_phase=training_phase)
+        idx = calls["n"]
+        calls["n"] += 1
+        if idx != after:
+            return out
+        for cc in out.coolchic_enc.values():
+            if cc.arm is not None:
+                _switch(cc, keep)
+        itr = int(switch["itr"])
+        t_end = training_phase.softround_temperature[1]
+        n_end = training_phase.noise_parameter[1]
+        extra = dataclasses.replace(
+            training_phase,
+            lr=float(switch.get("lr", 0.003)),
+            max_itr=itr,
+            patience=itr + 1,
+            schedule_lr=True,
+            softround_temperature=(t_end, t_end),
+            noise_parameter=(n_end, n_end),
+        )
+        what = "own ARM kept" if keep else f"shared ARM {_SHARED['path']}"
+        print(f"\n{'-' * 20} ARM switch after phase {idx}: {what}, frozen; extra phase {extra}\n")
+        return train(frame_encoder=out, frame=frame, training_phase=extra)
+
+    wrapped.__name__ = "shared_arm_switch_train"
+    return wrapped

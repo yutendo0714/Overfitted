@@ -3,12 +3,15 @@
 and / or a shared ARM (E0045).
 
     cd third_party/Cool-Chic && python /path/to/cc_encode_dd.py --dd '{"alpha": 0.1, ...}' \
-        [--shared-arm outputs/E0044/fixed-latent/hop.pt] <usual cc_encode.py arguments>
+        [--shared-arm outputs/E0044/fixed-latent/hop.pt] [--arm-switch '{"itr": 3000}'] \
+        <usual cc_encode.py arguments>
 
 See src/overfitted/coolchic/dd_patch.py for the DD settings. With --dd '{}' or alpha 0 this is
 plain cc_encode.py (same code path, useful as the control). --shared-arm: the residue ARM and
 IFCE are a frozen shared model, not counted in the network rate
-(src/overfitted/coolchic/shared_arm_patch.py).
+(src/overfitted/coolchic/shared_arm_patch.py). --arm-switch (E0047): the ARM trains as usual and
+is switched to the shared one (or, with "keep": true and no --shared-arm, frozen as it is) after a
+main training phase, followed by an extra phase (shared_arm_patch.enable's switch).
 """
 
 import json
@@ -32,13 +35,25 @@ def main() -> None:
         i = argv.index("--shared-arm")
         shared_arm = argv[i + 1]
         argv = argv[:i] + argv[i + 2 :]
+    switch = None
+    if "--arm-switch" in argv:
+        i = argv.index("--arm-switch")
+        switch = json.loads(argv[i + 1])
+        argv = argv[:i] + argv[i + 2 :]
     import_coolchic()
-    if shared_arm:
+    if shared_arm or switch:
         from overfitted.coolchic import shared_arm_patch
 
-        path = Path(shared_arm)
-        shared_arm_patch.enable(path if path.is_absolute() else PROJECT_ROOT / path)
-        print(f"[cc_encode_dd] shared ARM (frozen, not sent): {shared_arm}", flush=True)
+        path = None
+        if shared_arm:
+            path = Path(shared_arm)
+            path = path if path.is_absolute() else PROJECT_ROOT / path
+        shared_arm_patch.enable(path, switch=switch)
+        print(
+            f"[cc_encode_dd] shared ARM (frozen, not sent): {shared_arm or 'own (keep)'}"
+            f"{f', switch {switch}' if switch else ', from the start'}",
+            flush=True,
+        )
     if dd and float(dd.get("alpha", 0)) > 0:
         dd_patch.enable(dd)
         print(f"[cc_encode_dd] Dynamic Dictionary rate enabled: {dd}", flush=True)

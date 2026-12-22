@@ -1,0 +1,103 @@
+#!/usr/bin/env python
+"""E0045: encoder-side RD cost of the shared-ARM encodes and their controls against HOP.
+
+For every image of outputs/<exp>/<set>/<image>/<variant>/rep<k>/lmbda-<l>/ and the plain HOP of
+E0001 (same image and lambda), from results_encoder.tsv:
+
+  J = MSE + lambda * rate (Cool-chic's loss / 1000; rate in bpp, the network rate included as
+      Cool-chic counts it: 0 for a frozen ARM that is not sent)
+  dJ_pct       vs E0001's HOP [%]
+  dJ_free_pct  vs E0001's HOP without its ARM + IFCE bits [%] (a per-image ARM sent for free: no
+               such codec, a reference)
+and the parts: PSNR, latent / network / ARM + IFCE bpp.
+
+    python scripts/arm/encode_table.py --exp E0045 --lmbda 0.02
+"""
+
+import argparse
+from pathlib import Path
+
+import pandas as pd
+
+from overfitted.paths import OUTPUT_ROOT
+
+ARM_COLS = [
+    "residue_arm_weight_rate_bpp",
+    "residue_arm_bias_rate_bpp",
+    "residue_ifce_weight_rate_bpp",
+    "residue_ifce_bias_rate_bpp",
+]
+
+
+def read_state(wd: Path) -> dict | None:
+    tsv = wd / "0000-results_encoder.tsv"
+    if not tsv.is_file():
+        return None
+    r = pd.read_csv(tsv, sep=r"\s+").iloc[0]
+    lmbda = float(r["lmbda"])
+    arm = float(sum(r[c] for c in ARM_COLS))
+    return {
+        "J": float(r["loss"]) / 1000,
+        "J_free": float(r["loss"]) / 1000 - lmbda * arm,
+        "psnr": float(r["psnr_db"]),
+        "rate_bpp": float(r["rate_bpp"]),
+        "latent_bpp": float(r["latent_bpp"]),
+        "nn_bpp": float(r["nn_bpp"]),
+        "arm_bpp": arm,
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--exp", default="E0045")
+    ap.add_argument("--set", default="kodak")
+    ap.add_argument("--lmbda", type=float, default=0.02)
+    ap.add_argument("--base", default="E0001")
+    a = ap.parse_args()
+    tag = f"lmbda-{a.lmbda:g}"
+    rows = []
+    for wd in sorted((OUTPUT_ROOT / a.exp / a.set).glob(f"*/*/rep*/{tag}")):
+        r = read_state(wd)
+        if r is None:
+            continue
+        image, variant, rep = wd.parts[-4], wd.parts[-3], wd.parts[-2]
+        base = read_state(OUTPUT_ROOT / a.base / a.set / image / tag)
+        if base is None:
+            continue
+        rows.append(
+            {
+                "image": image,
+                "variant": f"{variant}/{rep}" if rep != "rep0" else variant,
+                **r,
+                "dJ_pct": 100 * (r["J"] / base["J"] - 1),
+                "dJ_free_pct": 100 * (r["J"] / base["J_free"] - 1),
+            }
+        )
+        bases = {row["image"] for row in rows if row["variant"] == f"{a.base}:hop"}
+        if image not in bases:
+            rows.append(
+                {
+                    "image": image,
+                    "variant": f"{a.base}:hop",
+                    **base,
+                    "dJ_pct": 0.0,
+                    "dJ_free_pct": 100 * (base["J"] / base["J_free"] - 1),
+                }
+            )
+    if not rows:
+        print("no finished states")
+        return
+    df = pd.DataFrame(rows)
+    pd.set_option("display.width", 200)
+    cols = ["psnr", "latent_bpp", "nn_bpp", "arm_bpp", "rate_bpp", "dJ_pct", "dJ_free_pct"]
+    for image, g in df.groupby("image"):
+        print(f"\n{image} ({tag}, encoder side)")
+        print(g.set_index("variant")[cols].round(4).to_string())
+    full = df.groupby("variant").filter(lambda g: g["image"].nunique() == df["image"].nunique())
+    if not full.empty:
+        print(f"\nmean over the {df['image'].nunique()} images")
+        print(full.groupby("variant")[cols].mean().round(4).to_string())
+
+
+if __name__ == "__main__":
+    main()

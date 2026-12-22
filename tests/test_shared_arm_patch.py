@@ -103,3 +103,67 @@ def test_quantize_and_rdoq_leave_the_shared_arm_alone():
     with pytest.raises(RuntimeError, match="moved the shared ARM"):
         shared_arm_patch._without_shared(moves_arm)(fe)
     shared_arm_patch._SHARED = None
+
+
+def test_switch_after_a_phase_freezes_the_arm_and_adds_the_extra_phase():
+    """E0047: after the given main phase the ARM is replaced (or, with keep, kept) and frozen, and
+    an extra phase with the phase's final temperature and noise follows."""
+    from overfitted.coolchic import import_coolchic, shared_arm_patch
+
+    import_coolchic()
+    from coolchic.component.frame import load_frame_encoder
+    from coolchic.training.presets import TrainerPhase
+
+    fe = load_frame_encoder(str(STATE / "0000-frame_encoder.pt"))
+    fe.to_device("cpu")
+    cc = fe.coolchic_enc["residue"]
+    own, ifce_grids = shared_arm_patch.state_from(cc)
+    assert len(ifce_grids) == 3 and "hidden.1.weight" in own and "ifce.2.bias" in own
+
+    phases = []
+
+    def fake_train(frame_encoder, frame, training_phase):
+        phases.append(training_phase)
+        return frame_encoder
+
+    p0 = TrainerPhase(
+        lmbda=0.02,
+        lr=0.01,
+        max_itr=8100,
+        schedule_lr=True,
+        softround_temperature=(0.35, 0.08),
+        noise_parameter=(0.22, 0.15),
+    )
+    p1 = TrainerPhase(lmbda=0.02, lr=1e-4, max_itr=500, quantizer_type="hardround")
+
+    # keep: the run's own ARM, frozen as it is (E0001's ARM is on the finest grid already)
+    shared_arm_patch._SHARED = None
+    switch = shared_arm_patch._with_switch(fake_train, {"after_phase": 0, "itr": 300, "keep": True})
+    switch(fe, None, p0)
+    assert [ph.max_itr for ph in phases] == [8100, 300]
+    extra = phases[1]
+    assert extra.lr == 0.003 and extra.lmbda == 0.02 and extra.schedule_lr
+    assert extra.softround_temperature == (0.08, 0.08) and extra.noise_parameter == (0.15, 0.15)
+    assert shared_arm_patch._SHARED["path"] == "keep"
+    assert all(torch.equal(shared_arm_patch._SHARED["state_dict"][k], v) for k, v in own.items())
+    assert shared_arm_patch.check_shared(cc) == 0.0
+    assert not any(p.requires_grad for p in cc.arm.parameters())
+    switch(fe, None, p1)  # later phases run as they are
+    assert [ph.max_itr for ph in phases] == [8100, 300, 500]
+
+    # a shared ARM replaces it
+    torch.manual_seed(2)
+    other = {k: v + 0.01 * torch.randn_like(v) for k, v in own.items()}
+    shared_arm_patch._SHARED = {
+        "state_dict": shared_arm_patch._quantize_state(other),
+        "ifce_grids": ifce_grids,
+        "path": "test",
+    }
+    phases.clear()
+    shared_arm_patch._with_switch(fake_train, {"after_phase": 0, "itr": 200, "lr": 0.001})(
+        fe, None, p0
+    )
+    assert [ph.max_itr for ph in phases] == [8100, 200] and phases[1].lr == 0.001
+    assert shared_arm_patch.check_shared(cc) == 0.0
+    assert not torch.equal(cc.arm.state_dict()["mlp.0.weight"], own["hidden.0.weight"])
+    shared_arm_patch._SHARED = None

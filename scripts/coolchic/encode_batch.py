@@ -49,11 +49,21 @@ def variants(cfg) -> list[dict]:
     is a single plain variant. A variant may set its own dec_cfg / extra_args (default: the
     config's), e.g. another decoder configuration or a larger ARM (E0033), and a frozen shared
     ARM that is not sent (shared_arm: a scripts/arm/shared_arm.py model, E0045; {image} and
-    {lmbda} in its path are filled per job)."""
+    {lmbda} in its path are filled per job), switched to after a training phase (arm_switch,
+    E0047)."""
     default_reps = int(cfg.get("repeats") or 1)
     base = {"dec_cfg": cfg.dec_cfg, "extra_args": list(cfg.get("extra_args") or [])}
     if not cfg.get("variants"):
-        return [{"name": None, "dd": None, "reps": default_reps, "shared_arm": None, **base}]
+        return [
+            {
+                "name": None,
+                "dd": None,
+                "reps": default_reps,
+                "shared_arm": None,
+                "arm_switch": None,
+                **base,
+            }
+        ]
     out = []
     for v in cfg.variants:
         dd = OmegaConf.to_container(v.dd, resolve=True) if v.get("dd") else None
@@ -65,6 +75,11 @@ def variants(cfg) -> list[dict]:
                 "dec_cfg": v.get("dec_cfg") or base["dec_cfg"],
                 "extra_args": list(v.get("extra_args") or base["extra_args"]),
                 "shared_arm": v.get("shared_arm"),
+                "arm_switch": (
+                    OmegaConf.to_container(v.arm_switch, resolve=True)
+                    if v.get("arm_switch")
+                    else None
+                ),
             }
         )
     return out
@@ -110,6 +125,7 @@ def build_jobs(cfg) -> list[EncodeJob]:
                             extra_args=list(v["extra_args"]),
                             dd=v["dd"],
                             shared_arm=shared_arm_path(v["shared_arm"], stem, lmbda),
+                            arm_switch=v["arm_switch"],
                         )
                     )
     if cfg.get("order", "image-major") == "lambda-major":

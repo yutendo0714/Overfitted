@@ -1,0 +1,34 @@
+# E0047: the ARM trains as usual (Cool-chic HOP, 10k itr: warm-up, phase 0 of 8,100 itr), is then
+# switched to a frozen ARM that is not sent, and an extra phase of 3,000 itr (lr 3e-3, cosine;
+# phase 0's final soft-rounding temperature and noise) lets the latents and the synthesis adapt to
+# it before the hard-rounding phase (500 itr). E0045 froze the ARM from the start: even the
+# image's own final ARM then only broke even (kodim01, lambda 2e-2: -0.2% vs HOP, while HOP without
+# its ARM bits is -6.6%). (src/overfitted/coolchic/shared_arm_patch.py, switch mode;
+# docs/experiments/E0047_arm-switch.md)
+exp_id: E0047
+image_set: kodak
+images: [kodim01, kodim23]
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  # oracle: the run's own ARM, frozen at the switch as it is (on the finest q-step grid), not sent
+  - {name: switch-keep, arm_switch: {after_phase: 0, itr: 3000, lr: 0.003, keep: true}}
+  # E0044's shared ARM (hop), extra phase at lr 3e-3 and at lr 1e-2 (phase 0's starting lr): a
+  # smoke run at 300 itr / 3e-3 did not move the latents at all after the switch
+  - name: switch-shared
+    shared_arm: outputs/E0044/fixed-latent/hop.pt
+    arm_switch: {after_phase: 0, itr: 3000, lr: 0.003}
+  - name: switch-shared-lr01
+    shared_arm: outputs/E0044/fixed-latent/hop.pt
+    arm_switch: {after_phase: 0, itr: 3000, lr: 0.01}
+  # iteration-matched control: plain HOP, 13k itr (phase 0 of 11,100), its ARM sent as usual
+  - {name: hop-13k, extra_args: ["--n_itr=13000"]}
+# Second pass if the shared ARM is promising (transplant: kodim02's E0001 ARM; random: Cool-chic's
+# initialisation, seed 0), with the shared_arm paths of E0045:
+#  - {name: switch-kodim02, shared_arm: "outputs/E0045/arms/own-kodim02-lmbda-{lmbda}.pt", arm_switch: ...}
+#  - {name: switch-init, shared_arm: outputs/E0045/arms/init-s0.pt, arm_switch: ...}
