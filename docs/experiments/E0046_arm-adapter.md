@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0046](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0046) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`)。`scripts/arm/arm_adapter.py` |
+| コード | commit `4970a9d` (branch `phase/P01-dd-headroom`)。`scripts/arm/arm_adapter.py` |
 | 設定 | [`configs/arm/E0046_arm-adapter.yaml`](../../configs/arm/E0046_arm-adapter.yaml) |
 | コマンド | `python scripts/arm/arm_adapter.py configs/arm/E0046_arm-adapter.yaml` (tmux の `E0046-arm-adapter`) |
 | 出力 | `outputs/E0046/fixed-latent/rows.csv` |
