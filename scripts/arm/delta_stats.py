@@ -56,6 +56,9 @@ def main() -> None:
     import_coolchic()
     print(f"{'module':6s} {'kind':6s} {'n':>5s} {'q':>8s} {'k':>2s} {'nonzero':>7s} {'|p|':>7s}")
     for wd in args.workdirs:
+        if not (wd / "0000-frame_encoder.pt").is_file():
+            print(f"{wd}: not finished, skipped")
+            continue
         rows = stats(wd)
         print(f"{wd} ({rows[0]['sent']}, l1_bits {rows[0]['l1_bits']:g})")
         for r in rows:
