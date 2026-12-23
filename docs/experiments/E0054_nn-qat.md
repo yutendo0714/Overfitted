@@ -5,9 +5,9 @@
 | ID | E0054 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0054](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0054) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`) |
+| コード | commit `02941e4` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0054_nn-qat.yaml`](../../configs/coolchic/E0054_nn-qat.yaml) |
 | コマンド | `scripts/tmux/run.sh E0054-nn-qat env PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/coolchic/encode_batch.py configs/coolchic/E0054_nn-qat.yaml` |
 | 出力 | `outputs/E0054/` |
