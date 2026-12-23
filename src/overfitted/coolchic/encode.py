@@ -38,6 +38,7 @@ class EncodeJob:
     arm_switch: dict | None = None  # switch to it after a training phase (E0047)
     delta_arm: dict | None = None  # ARM sent as a difference from a shared one (E0048)
     delta_codec: dict | None = None  # ... decodable, and the exact network rate (E0051)
+    syn_l1: dict | None = None  # L1 rate proxy on the synthesis (E0052, through cc_encode_delta)
 
     @property
     def bitstream(self) -> Path:
@@ -68,6 +69,7 @@ class EncodeJob:
             and self.arm_switch is None
             and self.delta_arm is None
             and self.delta_codec is None
+            and self.syn_l1 is None
         )
         if self.dd is None and plain:
             entry = ["cc_encode.py"]
@@ -79,9 +81,12 @@ class EncodeJob:
                 entry += ["--arm-switch", json.dumps(self.arm_switch, sort_keys=True)]
             if self.delta_arm:
                 entry += ["--delta-arm", json.dumps(self.delta_arm, sort_keys=True)]
-            if self.delta_codec is not None:  # cc_encode_delta.py hands the rest to DD_ENTRY
-                codec = json.dumps(self.delta_codec, sort_keys=True)
+            if self.delta_codec is not None or self.syn_l1 is not None:
+                # cc_encode_delta.py hands the rest to DD_ENTRY (exact rate unless told otherwise)
+                codec = json.dumps(self.delta_codec or {}, sort_keys=True)
                 entry = [str(DELTA_ENTRY), "--delta-codec", codec, *entry[1:]]
+                if self.syn_l1 is not None:
+                    entry += ["--syn-l1", json.dumps(self.syn_l1, sort_keys=True)]
         return [
             sys.executable,
             *entry,

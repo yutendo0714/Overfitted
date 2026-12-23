@@ -12,7 +12,8 @@ shared ARM on the sent q-step grid (src/overfitted/coolchic/delta_codec.py): the
 decodes with scripts/coolchic/cc_decode_delta.py and the same shared ARM. exact_rate (default
 true): the network rate in the q-step search, RDOQ and the results is the bitstream's code length.
 Without --delta-arm (or with init_only) only the exact rate is installed: the control.
-The settings are written to <workdir>/delta_codec.json.
+--syn-l1 '{"bits": 16}' (E0052): the same L1 rate proxy on the synthesis
+(src/overfitted/coolchic/syn_l1_patch.py). The settings are written to <workdir>/delta_codec.json.
 """
 
 import json
@@ -23,6 +24,16 @@ from pathlib import Path
 from overfitted.coolchic import import_coolchic
 
 DD_ENTRY = Path(__file__).with_name("cc_encode_dd.py")
+
+
+def _lmbda(argv: list[str]) -> float:
+    """The encode's --lmbda (cc_encode.py's default is 1e-3), as cc_encode_dd.py reads it."""
+    for i, a in enumerate(argv):
+        if a.startswith("--lmbda="):
+            return float(a.split("=", 1)[1])
+        if a == "--lmbda" and i + 1 < len(argv):
+            return float(argv[i + 1])
+    return 1e-3
 
 
 def main() -> None:
@@ -36,6 +47,13 @@ def main() -> None:
     if unknown:
         raise ValueError(f"unknown --delta-codec keys {sorted(unknown)}")
     exact = bool(codec.get("exact_rate", True))
+    syn_l1 = None
+    if "--syn-l1" in argv:
+        i = argv.index("--syn-l1")
+        syn_l1 = json.loads(argv[i + 1])
+        argv = argv[:i] + argv[i + 2 :]
+        if set(syn_l1) != {"bits"}:
+            raise ValueError(f"--syn-l1 takes {{'bits': ...}}, got {syn_l1}")
 
     import_coolchic()
     from overfitted.coolchic import delta_arm_patch, delta_codec
@@ -55,6 +73,11 @@ def main() -> None:
     else:
         delta_codec.install(None, exact_rate=exact)
         print(f"[cc_encode_delta] no shared ARM to code against: exact rate {exact}", flush=True)
+    if syn_l1:
+        from overfitted.coolchic import syn_l1_patch
+
+        syn_l1_patch.enable(float(syn_l1["bits"]), _lmbda(argv))
+        print(f"[cc_encode_delta] L1 on the synthesis: {syn_l1}", flush=True)
     if "--nobitstream" in argv:
         print("[cc_encode_delta] warning: --nobitstream, nothing is decoded", flush=True)
 
@@ -62,7 +85,7 @@ def main() -> None:
     if workdir:
         Path(workdir).mkdir(parents=True, exist_ok=True)
         (Path(workdir) / "delta_codec.json").write_text(
-            json.dumps({"exact_rate": exact}, sort_keys=True)
+            json.dumps({"exact_rate": exact, "syn_l1": syn_l1}, sort_keys=True)
         )
     sys.argv = [str(DD_ENTRY), *argv]
     runpy.run_path(str(DD_ENTRY), run_name="__main__")
