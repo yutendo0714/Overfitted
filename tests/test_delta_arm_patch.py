@@ -93,29 +93,36 @@ def test_l1_rate_proxy_adds_mu_sign_to_the_gradient():
         layer = cc.arm.mlp[0]
         x = torch.randn(7, layer.weight.shape[1])
 
-        def reference():
-            w0 = layer.weight.detach().clone().requires_grad_(True)
-            b0 = layer.bias.detach().clone().requires_grad_(True)
+        def reference(m, x):
+            w0 = m.weight.detach().clone().requires_grad_(True)
+            b0 = m.bias.detach().clone().requires_grad_(True)
             y = torch.nn.functional.linear(x, w0, b0)
-            ((y + x if layer.residual else y) ** 2).sum().backward()
+            ((y + x if m.residual else y) ** 2).sum().backward()
             return w0.grad + mu * torch.sign(w0.detach()), b0.grad + mu * torch.sign(b0.detach())
 
-        def ours(m):
+        def ours(f, m, x):
             m.weight.grad, m.bias.grad = None, None
-            (m(x) ** 2).sum().backward()
+            (f(x) ** 2).sum().backward()
             return m.weight.grad, m.bias.grad
 
-        gw, gb = reference()
-        for _ in range(2):  # the second forward must not add a second hook
-            ow, ob = ours(layer)
+        gw, gb = reference(layer, x)
+        for _ in range(3):  # counted once per forward, however many forwards
+            ow, ob = ours(layer, layer, x)
             assert torch.allclose(ow, gw) and torch.allclose(ob, gb)
-        twin = copy.deepcopy(layer)  # warm-up keeps a deep copy: it gets its own hooks
-        assert not twin.weight._backward_hooks
-        ow, ob = ours(twin)
+        twin = copy.deepcopy(layer)  # warm-up keeps a deep copy
+        ow, ob = ours(twin, twin, x)
         assert torch.allclose(ow, gw) and torch.allclose(ob, gb)
-        with torch.no_grad():  # no hook without gradients (quantization, RDOQ, test)
-            fresh = copy.deepcopy(layer)
-            fresh(x)
-        assert not fresh.weight._backward_hooks
+        with torch.no_grad():  # no gradient, no term (quantization, RDOQ, test)
+            y = torch.nn.functional.linear(x, layer.weight, layer.bias)
+            assert torch.equal(layer(x), y + x if layer.residual else y)
+
+        if torch.cuda.is_available():  # as Cool-chic compiles the frame encoder for training
+            g = copy.deepcopy(layer).cuda()
+            xg = x.cuda()
+            gw, gb = reference(g, xg)
+            compiled = torch.compile(g, dynamic=False, mode="reduce-overhead", fullgraph=True)
+            for _ in range(4):
+                ow, ob = ours(compiled, g, xg)
+                assert torch.allclose(ow, gw, atol=1e-6) and torch.allclose(ob, gb, atol=1e-6)
     finally:
         delta_arm_patch._SHARED = None

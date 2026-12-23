@@ -17,19 +17,21 @@ With init_only, the ARM's parameters start at the shared weights instead and w_s
 the same start, coded as usual (the control that separates the start from the coding).
 
 With l1_bits > 0, lmbda * l1_bits / n_pixels * sum |p| over the ARM's and the IFCE's parameters is
-added to the training loss (through gradient hooks, registered at a layer's first forward with
-gradients so that every warm-up candidate and deep copy gets them): a rate proxy for what is sent,
-l1_bits bits per unit of |p| (Cool-chic trains with no network rate at all). 64 is about two bits
-per step of 1/32 near zero. With a shared ARM the parameters are the difference (pulled towards
-the shared ARM); with path None there is no shared ARM and the L1 pulls Cool-chic's own ARM towards
-zero (the control: sparsity alone).
+added to the training loss: each layer passes its weight and bias through _L1Grad, the identity
+whose backward adds mu * sign(p) (every ArmLinear runs once per training forward, so the term is
+counted once). It lives in the forward, so every warm-up candidate and deep copy has it, and it is
+traced by torch.compile (Cool-chic compiles the frame encoder for the main phases; tensor hooks
+registered from the forward were replayed at every compiled call and piled up, the first version's
+bug). A rate proxy for what is sent, l1_bits bits per unit of |p| (Cool-chic trains with no
+network rate at all). 64 is about two bits per step of 1/32 near zero. With a shared ARM the
+parameters are the difference (pulled towards the shared ARM); with path None there is no shared
+ARM and the L1 pulls Cool-chic's own ARM towards zero (the control: sparsity alone).
 
 The bitstream is not supported (its fixed-point ARM needs the weights on the sent q-step grid,
 which the shared weights plus the difference are not): encode with --nobitstream and compare on
 the encoder side (results_encoder.tsv).
 """
 
-import functools
 from pathlib import Path
 
 import torch
@@ -84,8 +86,19 @@ def _set_start(cc) -> None:
                 layer.bias.zero_()
 
 
-def _l1_grad(grad: torch.Tensor, p: torch.Tensor, mu: float) -> torch.Tensor:
-    return grad + mu * torch.sign(p.detach())
+class _L1Grad(torch.autograd.Function):
+    """Identity forward; backward adds mu * sign(p): the gradient of mu * sum |p|."""
+
+    @staticmethod
+    def forward(ctx, p: torch.Tensor, mu: float) -> torch.Tensor:
+        ctx.save_for_backward(p)
+        ctx.mu = mu
+        return p.view_as(p)
+
+    @staticmethod
+    def backward(ctx, grad: torch.Tensor):
+        (p,) = ctx.saved_tensors
+        return grad + ctx.mu * torch.sign(p), None
 
 
 def absolute_state(cc) -> dict:
@@ -144,16 +157,15 @@ def enable(
             self.register_buffer("b_s", torch.zeros(out_channels), persistent=False)
 
         def lin_forward(self, x):
+            w, b = self.weight, self.bias
             mu = getattr(self, "l1_mu", 0.0)
             if mu and torch.is_grad_enabled():
-                for p in (self.weight, self.bias):
-                    if p.requires_grad and not p._backward_hooks:
-                        p.register_hook(functools.partial(_l1_grad, p=p, mu=mu))
+                w, b = _L1Grad.apply(w, mu), _L1Grad.apply(b, mu)
             w_s = getattr(self, "w_s", None)  # None: a layer built before the patch
             if w_s is None:
-                y = torch.nn.functional.linear(x, self.weight, bias=self.bias)
+                y = torch.nn.functional.linear(x, w, bias=b)
             else:
-                y = torch.nn.functional.linear(x, self.weight + w_s, bias=self.bias + self.b_s)
+                y = torch.nn.functional.linear(x, w + w_s, bias=b + self.b_s)
             return y + x if self.residual else y
 
         lin.__init__ = lin_init_patched
