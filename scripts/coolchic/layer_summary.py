@@ -44,6 +44,10 @@ def e0056_rows(dirs: list[Path]) -> pd.DataFrame:
                     "bitstream": res["dJ_pct"],
                     "bitstream_enc": res["enc_dJ_pct"],
                     "table_bits": sum(eg0(v) for v in res["table_symbols"]),
+                    "ref_psnr": res["ref"]["psnr"],
+                    "ref_bpp": res["ref"]["bpp"],
+                    "layer_psnr": res["layer"]["psnr"],
+                    "layer_bpp": res["layer"]["bpp"],
                 }
             )
     return pd.DataFrame(rows)
@@ -76,6 +80,45 @@ def main() -> None:
     print(by_l.round(3).to_string())
     print()
     print(df.sort_values(["lmbda", "stem"]).round(3).to_string(index=False))
+    if "layer_bpp" in df:
+        bd_report(df.dropna(subset=["layer_bpp"]))
+
+
+def bd_report(df: pd.DataFrame) -> None:
+    """BD-rate of the bitstreams with steps per layer against the states' own, per image with
+    all its lambdas (pchip), and of the dataset curve (mean MSE, rate pooled over pixels: the
+    images of one set have the same size)."""
+    import numpy as np
+
+    from overfitted.metrics.bdrate import bd_psnr, bd_rate
+
+    n_l = df.lmbda.nunique()
+    rows = []
+    for stem, g in df.groupby("stem"):
+        if len(g) < n_l or n_l < 4:
+            continue
+        g = g.sort_values("lmbda")
+        rows.append(
+            {
+                "stem": stem,
+                "bd_rate_pct": bd_rate(g.ref_bpp, g.ref_psnr, g.layer_bpp, g.layer_psnr),
+                "bd_psnr_db": bd_psnr(g.ref_bpp, g.ref_psnr, g.layer_bpp, g.layer_psnr),
+            }
+        )
+    if not rows:
+        return
+    full = df[df.stem.isin([r["stem"] for r in rows])]
+
+    def pooled(prefix: str):
+        g = full.groupby("lmbda")
+        mse = g[f"{prefix}_psnr"].apply(lambda x: np.mean(10 ** (-x / 10)))
+        return g[f"{prefix}_bpp"].mean().to_numpy(), (-10 * np.log10(mse)).to_numpy()
+
+    (ra, qa), (rt, qt) = pooled("ref"), pooled("layer")
+    rows.append({"stem": "dataset", "bd_rate_pct": bd_rate(ra, qa, rt, qt),
+                 "bd_psnr_db": bd_psnr(ra, qa, rt, qt)})  # fmt: skip
+    print(f"\nBD against the states' own bitstreams ({n_l} lambdas):")
+    print(pd.DataFrame(rows).round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
