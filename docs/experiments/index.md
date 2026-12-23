@@ -71,3 +71,4 @@
 | [E0062](E0062_coarse-ft-on-l1.md) | 2026-12-23 | P01 | 粗い刻み + STE の fine-tune は L1 (自分の ARM、c=64) の状態に上乗せできるか (λ=2e-2、復号側) | running | - |
 | [E0063](E0063_coarse-ft-converged.md) | 2026-12-23 | P01 | 粗い刻み + STE の fine-tune は 10 万回学習した状態でも効くか (E0040 の HOP、λ=1e-3、復号側) | running | - |
 | [E0064](E0064_module-shift.md) | 2026-12-23 | P01 | 刻みのずらしを群ごとに選ぶ (エントロピーモデルと合成器): 潜在を固定した fine-tune では J が群の和に分かれる (E0060・E0061 の試行から) | running | - |
+| [E0065](E0065_latent-ft.md) | 2026-12-23 | P01 | 粗い刻みの fine-tune で潜在も学習する (STE、softround の勾配): 残る潜在のレートの損を取り戻せるか | planned | - |

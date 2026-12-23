@@ -19,6 +19,9 @@ variant <steps>+<shift>[+<ft>]:
                    keeping the parameters of the best rounded RD cost (checked every --eval-every)
           ft-fp    control: the same fine-tune on the full-precision parameters (no rounding in
                    the forward), the best rounded RD cost kept likewise
+          ft-lat   as ft, and the latents trained too: rounded in the forward, the gradient of
+                   softround at temperature --t-lat in the backward (Cool-chic's "ste"), learning
+                   rate --lr-lat on the same cosine; the best latents are kept with the networks
 
 then rounding to the steps (orders: the cheapest), RDOQ (--rdoq-passes, seed 0, 1, ...), and the
 encoder-side RD cost (exact NN bits; E0056 found it within 0.01 pt of the decoded one on average).
@@ -61,6 +64,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--eval-every", type=int, default=25)
     ap.add_argument("--rdoq-passes", type=int, default=1)
     ap.add_argument("--seed", type=int, default=0, help="RDOQ order of the first pass")
+    ap.add_argument("--lr-lat", type=float, default=1e-4, help="ft-lat: latents' learning rate")
+    ap.add_argument("--t-lat", type=float, default=0.3, help="ft-lat: softround temperature")
     return ap.parse_args()
 
 
@@ -80,11 +85,14 @@ def parse_shift(tok: str) -> dict[str, int]:
     return shift
 
 
+FT_MODES = ("", "ft", "ft-fp", "ft-lat")
+
+
 def parse_variant(v: str) -> tuple[str, dict[str, int], str]:
     parts = v.split("+")
     steps, shift = parts[0], parse_shift(parts[1])
     ft = parts[2] if len(parts) > 2 else ""
-    if steps not in ("module", "layer") or ft not in ("", "ft", "ft-fp") or len(parts) > 3:
+    if steps not in ("module", "layer") or ft not in FT_MODES or len(parts) > 3:
         raise ValueError(f"variant {v!r}")
     return steps, shift, ft
 
@@ -114,9 +122,11 @@ def rd_no_nn(fe, frame, lmbda: float) -> torch.Tensor:
 
 def finetune(fe, frame, lmbda: float, plan: lq.Plan, mode: str, args) -> dict:
     """Fine-tune the network parameters from plan.fp at the plan's steps (mode 'ft': rounded
-    forward, straight-through; 'ft-fp': full precision forward); leaves the parameters of the best
-    rounded RD cost (without the network bits) in plan.fp and in the networks."""
+    forward, straight-through; 'ft-fp': full precision forward; 'ft-lat': as 'ft' with the latents
+    trained too); leaves the parameters of the best rounded RD cost (without the network bits) in
+    plan.fp and in the networks (and the latents of that point in the encoder, for 'ft-lat')."""
     params = dict(fe.named_parameters())
+    lat = {k: p for k, p in params.items() if ".latent_grids." in k} if mode == "ft-lat" else {}
     step_of, nn = {}, {}
     for g in plan.groups:
         for n in g.names:
@@ -136,15 +146,27 @@ def finetune(fe, frame, lmbda: float, plan: lq.Plan, mode: str, args) -> dict:
         with torch.no_grad():
             return _rounded_rd(fe, frame, lmbda, rounded(False))
 
-    best = (score(), {k: p.detach().clone() for k, p in nn.items()}, 0)
+    def snapshot() -> dict:
+        return {k: p.detach().clone() for k, p in {**nn, **lat}.items()}
+
+    best = (score(), snapshot(), 0)
     start = best[0]
-    opt = torch.optim.Adam(list(nn.values()), lr=args.lr)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.ft_itr, eta_min=args.lr / 100)
+    if lat:  # the same cosine (to 1/100 of the start) on both learning rates
+        opt = torch.optim.Adam([{"params": list(nn.values()), "lr": args.lr},
+                                {"params": list(lat.values()), "lr": args.lr_lat}])  # fmt: skip
+        sched = torch.optim.lr_scheduler.LambdaLR(
+            opt, lambda i: 0.01 + 0.99 * 0.5 * (1 + math.cos(math.pi * i / args.ft_itr))
+        )
+        kw = {"quantizer_type": "ste", "soft_round_temperature": torch.tensor(args.t_lat)}
+    else:
+        opt = torch.optim.Adam(list(nn.values()), lr=args.lr)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, args.ft_itr, eta_min=args.lr / 100)
+        kw = {}
     trace = []
     for it in range(1, args.ft_itr + 1):
         fe.set_to_train()  # no 8-bit rounding of the decoded image; latents still hardround
-        if mode == "ft":
-            loss = _rounded_rd(fe, frame, lmbda, rounded(True), grad=True)
+        if mode in ("ft", "ft-lat"):
+            loss = _rounded_rd(fe, frame, lmbda, rounded(True), grad=True, **kw)
         else:
             loss = rd_no_nn(fe, frame, lmbda)
         opt.zero_grad(set_to_none=True)
@@ -155,11 +177,11 @@ def finetune(fe, frame, lmbda: float, plan: lq.Plan, mode: str, args) -> dict:
             j = score()
             trace.append((it, j))
             if j < best[0]:
-                best = (j, {k: p.detach().clone() for k, p in nn.items()}, it)
+                best = (j, snapshot(), it)
     fe.set_to_eval()
     with torch.no_grad():
         for k, v in best[1].items():
-            nn[k].data.copy_(v)
+            {**nn, **lat}[k].data.copy_(v)
     plan.fp = {m: getattr(plan.cc, m).get_param() for m in plan.modules}
     return {"start": start, "best": best[0], "best_itr": best[2], "trace": trace}
 
@@ -174,11 +196,12 @@ def _kw(frame) -> dict:
     }
 
 
-def _rounded_rd(fe, frame, lmbda: float, params: dict, grad: bool = False):
-    """rd_no_nn with the given network parameters substituted (torch.func.functional_call)."""
+def _rounded_rd(fe, frame, lmbda: float, params: dict, grad: bool = False, **kw):
+    """rd_no_nn with the given network parameters substituted (torch.func.functional_call);
+    kw overrides the forward's arguments (e.g. the latents' quantizer)."""
     from coolchic.training.loss import loss_function
 
-    out = torch.func.functional_call(fe, params, args=(), kwargs=_kw(frame))
+    out = torch.func.functional_call(fe, params, args=(), kwargs={**_kw(frame), **kw})
     lo = loss_function(
         decoded_image=out.decoded_image,
         rate_latent_bit=out.rate,
@@ -238,11 +261,15 @@ def process_state(args, frame, state: Path, search, lmbda: float) -> dict:
     print(f"  saved: J {1000 * rows['saved']['loss']:.4f}", flush=True)
     cc._load_full_precision_param()
     fp = {m: getattr(cc, m).get_param() for m in cc.modules_to_send}
+    latents = [g.detach().clone() for g in cc.latent_grids]
     for v in args.variants:
         t0 = time.time()
         steps, shift, ft = parse_variant(v)
         for m in cc.modules_to_send:  # every variant starts from the full-precision networks
             getattr(cc, m).set_param(fp[m])
+        with torch.no_grad():  # and from the saved latents (ft-lat changes them)
+            for g, x in zip(cc.latent_grids, latents, strict=True):
+                g.copy_(x)
         plan = make_plan(cc, fp, saved, layered, steps, shift, search)
         info = finetune(fe, frame, lmbda, plan, ft, args) if ft else {}
         finish(fe, frame, lmbda, plan)
