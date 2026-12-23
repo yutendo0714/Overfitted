@@ -5,11 +5,11 @@
 | ID | E0065 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | done |
 | wandb | [group E0065](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0065) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`) |
+| コード | commit `1fd4bec` (lr 1e-4・1e-3)、`3453dff` (lr 1e-5: f65a7d6 の作業ツリーで始め、直後に同じ内容をコミット) (branch `phase/P01-dd-headroom`) |
 | 設定 | コマンドの引数 (下記) |
-| コマンド | `scripts/tmux/run.sh -` |
+| コマンド | `scripts/tmux/run.sh E0065-smoke-lr4 python scripts/coolchic/qat_finetune.py E0065 --name smoke-lr1e-4 --runs outputs/E0001/kodak --layer-plans outputs/E0056/kodak --images kodim23 --lmbdas 0.02 --variants layer+1+ft-lat layer+0+ft-lat --lr-lat 1e-4`。同じく lr 1e-3、lr 1e-5 (layer+1+ft-lat だけ) |
 | 出力 | `outputs/E0065/` |
 
 ## 目的・仮説
@@ -41,12 +41,33 @@ E0060 で、学習後に刻みを 1 段粗くして STE で fine-tune すると�
 - 試運転: kodim23 (λ=2e-2) で --lr-lat 1e-4 と 1e-3 (温度 0.3)。良いほうで本番。
 ## 結果
 
-<!-- 表・図と代表 run へのリンク。数値には評価条件 (データセット、RGB/YUV、平均の取り方) を添える。 -->
+試運転だけで閉じた (kodim23、λ=2e-2、E0001 の状態、softround の温度 0.3)。エンコーダ側の J (×1000)。基準の layer+1+ft・layer+0+ft は E0060 と E0064 の確かめ (同じ状態、同じ手順) の値。wandb: [lr 1e-4](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/runs/qe1t9t82)、[lr 1e-3](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/runs/rkjdvuct)、[lr 1e-5](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/runs/v4ffp9zm)。
+
+| 変種 | 潜在の lr | fine-tune の中の J (NN を除く): 始め → 最良 (回) | RDOQ の後の J | 保存された状態との差 |
+|---|---|---|---|---|
+| layer+1+ft (潜在は固定) | — | 1.795 → 1.560 (275) | 2.0324 | −4.56% |
+| layer+1+ft-lat | 1e-5 | 1.795 → 1.561 (75) | 2.0375 | −4.32% |
+| layer+1+ft-lat | 1e-4 | 1.795 → 1.739 (25) | 2.1342 | +0.23% |
+| layer+1+ft-lat | 1e-3 | 1.795 → 1.795 (0) | 2.0697 | −2.81% |
+| layer+0+ft (潜在は固定) | — | 1.507 → 1.477 (25) | 2.0682 | −2.88% |
+| layer+0+ft-lat | 1e-4 | 1.507 → 1.507 (0) | 2.0707 | −2.76% |
+| layer+0+ft-lat | 1e-3 | 1.507 → 1.507 (0) | 2.0701 | −2.79% |
+
+- 潜在を学習すると、丸めた J は学習の初めから悪くなる。layer+0+ft-lat (lr 1e-4) の J は 1.507 → 1.558 (25 回目) → 1.827 (300 回目) と上がり続けた。lr 1e-3 では 2 倍近くになる (2.84〜3.29)。
+- lr 1e-5 でようやく潜在を固定した場合に近づくが、それでも少し悪い (RDOQ の後で +0.24 pt)。
+- 最良の点が 0 回目のとき (学習前のパラメータに戻る) でも、RDOQ の後の J が layer+1+ft より悪いのは、NN の fine-tune の分も捨てるからである。
 
 ## 考察
 
-<!-- 仮説は支持されたか。意外だった点。 -->
+- H-LF1 (潜在も学習すると 0.3 pt 以上下がる): 否定。どの学習率でも、潜在を固定した fine-tune より悪いか同じ。
+- H-LF2 (対照): 刻みを変えなくても (layer+0+ft-lat)、潜在の学習は丸めた J を悪くする。「Cool-chic の最後の状態は潜在について最適ではない」という対立仮説も否定。Cool-chic 5.0.1 の最後の段階が潜在を固定している (hardround、勾配なし) のは理にかなっている。
+- 理由の見立て:
+  - Adam はパラメータごとに勾配を正規化するので、勾配の小さい潜在も毎回ほぼ lr ずつ動く。
+  - 潜在の刻みは 1/16 なので、lr 1e-4 の 25 回で最大 0.04 刻み動く。丸めの境目から 0.04 刻み以内の潜在 (一様なら約 8%、4 万個ほど) が、softround の勾配 (丸めた値の勾配の偏った近似) の向きに一斉に反転する。
+  - 反転は不連続な変化で、STE の勾配はそれを予測しない。
+- 残る潜在のレートの損 (+1.06 pt) を取り戻すには、勾配でなく実際の J で潜在を 1 個ずつ動かす方法 (潜在の RDOQ) が要る。潜在は 50 万個あるので、近傍だけを測る工夫が要る。今は優先しない。
 
 ## 次のアクション
 
--
+- 潜在は固定のまま進める。fine-tune の改善は、最良の点の選び方 (E0066) と、群ごとの段数 (E0064) で行う。
+- 潜在の RDOQ (実際の J で境目の近くの潜在だけを動かす) は、後の候補として残す。

@@ -86,7 +86,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0062](../experiments/E0062_coarse-ft-on-l1.md) | 粗い刻み + STE の fine-tune を L1 (自分の ARM、c=64) の状態に重ねる (λ=2e-2、開発用 6 枚、復号側) | 実行中 |
 | [E0063](../experiments/E0063_coarse-ft-converged.md) | 粗い刻み + STE の fine-tune を 10 万回の状態に (E0040 の HOP、λ=1e-3、開発用 6 枚、復号側) | 実行中 |
 | [E0064](../experiments/E0064_module-shift.md) | 刻みのずらしを群ごとに (エントロピーモデルと合成器): 潜在を固定した fine-tune では J が群の和に分かれることを使い、E0060・E0061 の試行から選ぶ。分かれることと fine-tune のばらつきを小さい GPU の実行で確かめる | 実行中 |
-| [E0065](../experiments/E0065_latent-ft.md) | 粗い刻みの fine-tune で潜在も学習する (STE、softround の勾配)。対照: 刻みを変えずに潜在を学習 | 試運転中 |
+| [E0065](../experiments/E0065_latent-ft.md) | 粗い刻みの fine-tune で潜在も学習する (STE、softround の勾配)。対照: 刻みを変えずに潜在を学習 | 済 (否定): 潜在の学習は丸めた J を悪くする (lr 1e-5〜1e-3)。Cool-chic が最後の段階で潜在を固定するのは理にかなっている |
 | [E0066](../experiments/E0066_group-select.md) | fine-tune の最良の点を群ごとに選ぶ (エントロピーモデルは潜在のレート、合成器は歪みで。λ=2e-2、開発用 6 枚) | 実行中 |
 
 Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
