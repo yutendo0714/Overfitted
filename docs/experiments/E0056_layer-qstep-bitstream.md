@@ -7,9 +7,9 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0056](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0056) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `61f5264` (branch `phase/P01-dd-headroom`) |
 | 設定 | コマンドの引数 (下記) |
-| コマンド | `scripts/tmux/run.sh -` |
+| コマンド | `scripts/tmux/run.sh E0056-layer-bitstream python scripts/coolchic/requant_layer.py E0056 --name kodak --runs outputs/E0001/kodak --images kodim23 kodim03 kodim01 kodim08 kodim13 kodim19 --lmbdas 0.02 0.004 0.001 0.0004 0.0001` |
 | 出力 | `outputs/E0056/` |
 
 ## 目的・仮説
