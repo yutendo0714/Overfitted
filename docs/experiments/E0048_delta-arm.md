@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0048](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0048) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/delta_arm_patch.py` |
+| コード | commit `644c6fa` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/delta_arm_patch.py` |
 | 設定 | [`configs/coolchic/E0048_delta-arm.yaml`](../../configs/coolchic/E0048_delta-arm.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0048_delta-arm.yaml` (tmux の `E0048-delta-arm`)。集計は `python scripts/arm/encode_table.py --exp E0048 --lmbda 0.02` |
 | 出力 | `outputs/E0048/kodak/<画像>/<変種>/rep0/lmbda-<λ>/` (ビットストリームなし)、`outputs/E0048/results.csv` |
@@ -28,6 +28,22 @@
 - H-DA2: 効くのは送り方 (差分) で、始め方ではない。共有 ARM から始めて普通に送ると (init-shared)、J は HOP と同じくらい (±1.5% 以内) で、delta-shared より大きい。
 - 記述: ARM・IFCE のビット (HOP の 0.0165・0.0188 bpp に対して)、潜在のビット、PSNR。
 
+追加 (スモークを見て、走らせる前に足した): kodim23 の 3,000 itr の試しでは、差分は小さくならなかった。
+- 差分の大きさ (平均 |δ|) は 0.24 で、共有の重み (0.20) や自分の ARM の重み (0.31) と同じくらい。95% 以上が 0 でない。ARM・IFCE のビットは 0.0159 bpp で、HOP (0.0188) から 16% しか減らない。
+- 自分の ARM (E0001) と共有 ARM の隠れ層の重みの向き (cos) は 0.1〜0.3 で、ほとんど直交している。lr 1e-2 で 8,000 itr 学習すると、共有 ARM から重みの大きさと同じくらい離れる。
+- 理由: Cool-chic は NN のレートを学習の損失に入れない (`total_rate_nn_bit=0.0`)。差分を 0 に引くのは SOAP の weight decay (0.01) だけで、これは Adam 型の更新では弱すぎる (釣り合う |δ| が 1/0.01 のオーダー)。学習率を下げても、行き着く先は変わらず遅くなるだけ。
+- そこで、送るもの (差分) のレートの近似として、L1 の罰則を損失に足す: λ · c / 画素数 · Σ|δ|。c は |δ| の 1 あたりのビット数で、刻み 1/32 の exp-Golomb で 0 の近くなら、1 刻みあたり約 2 ビット、c ≈ 64。
+- 対照 (疎にするだけ): 共有 ARM なしで、Cool-chic の自分の ARM に同じ L1 を掛ける (0 に引く)。低レートで NN のビットが多いのは、学習が NN のレートを見ていないからだけかもしれない。
+
+- 先行研究: 差分 + L1 は、INR の圧縮では知られている。
+  - Strümpler et al. (ECCV 2022、arXiv 2112.04267) は、メタ学習した初期値 θ0 をデコーダに持たせ、量子化した差分 Δθ だけを送る。損失は MSE + λ‖Δθ‖1 (Eq. 10) で、L1 が重みを初期値の近くにとどめる。
+  - van Rozendaal et al. (ICLR 2021) は、学習済みの圧縮モデルのデコーダを画像ごとに fine-tune し、重みの差分を潜在と一緒に送る。
+  - Cool-chic の元論文 (arXiv 2212.05458) は、MLP のパラメータのレートを損失に入れない。「全体のレートへの寄与はわずか」だからとしている。低レート (λ=2e-2) では NN のビットが全レートの 47% で、この前提は成り立たない。
+  - ここでの新しさは、Cool-chic の ARM に低レートで使うことと、共有 ARM の事前知識と疎にすることを対照で分けること。
+- H-DA3: L1 を掛けた差分 ARM (delta-l1) は、c のどれかで J が HOP より 1.5% より大きく下がり、差分なし (delta-shared) よりも小さい。ARM・IFCE のビットが半分より小さくなり、潜在のビットの増え方はそれより小さい。
+- H-DA4: 効くのは共有 ARM の事前知識で、疎にすることではない。自分の ARM に L1 を掛けた対照 (own-l1) の最良の c は、delta-l1 の最良の c より J が 1% より大きい。
+  - 否定された場合 (own-l1 が同じくらい効く): 共有 ARM は要らず、NN のレートを学習に入れれば足りる。合成器・アップサンプリングのパラメータ (同じくらいのビット) にも広げる。
+
 ## 方法・設定
 
 - 画像: kodim01・kodim23、λ=2e-2 (E0045・E0047 と同じ)。結果を見て、λ=4e-3・1e-3 と残りの開発用 4 枚に広げる。
@@ -40,6 +56,13 @@
 - 変種:
   - delta-shared: 上のとおり。
   - init-shared (始め方の対照): パラメータを共有 ARM の値から始め、普通に (絶対値で) 送る。
+  - delta-l1-<c>: delta-shared に、差分の L1 の罰則を足す (勾配のフック。warm-up の候補や複製にも、学習の最初の forward で付く)。
+  - own-l1-<c>: 共有 ARM なし。Cool-chic の ARM (自分の初期値から) に、同じ L1 を掛ける。
+  - c: 差分は 16・64・256、自分の ARM は 4・16。
+    - 自分の ARM に c=64 を掛けた試し (kodim23、3,000 回) は、学習の途中で崩れた (1,350 回で潜在 0.234 bpp、PSNR 27.17。差分の c=64 は 0.062 bpp、30.46)。
+    - Cool-chic の ARM は、重みとバイアスがすべて 0 だと、スケール e^-4 = 0.018 の最も鋭い分布になる (E0045 で最悪だった初期化の ARM と同じ)。絶対値を 0 に引く L1 は、ARM をそこへ引く。
+    - Adam 型の更新は勾配を正規化するので、損失の勾配が μ より小さいパラメータは、μ の大きさによらず毎回ほぼ lr ずつ 0 へ動く。学習の初めの ARM は勾配が小さく、そのまま潰れる。
+    - 差分では 0 が共有 ARM (働く ARM) にあたるので、この問題は起きない。これは差分で送る理由そのもので、対照としての意味は残る。自分の ARM には、潰れない小さい c を掛ける。
 - 比較: E0001 の HOP、E0045 の hop (2 本目)。エンコーダ側の J (`scripts/arm/encode_table.py`)。
 
 ## 結果
