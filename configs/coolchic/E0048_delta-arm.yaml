@@ -1,0 +1,29 @@
+# E0048: the residue ARM + IFCE start at E0044's shared ARM (hop) and train as usual; what is
+# coded (q-step search, RDOQ, exp-Golomb rate) is their difference from the shared ARM, which the
+# decoder would hold (src/overfitted/coolchic/delta_arm_patch.py). Control init-shared: the same
+# start, coded as usual (absolute weights). delta-l1-<c>: plus an L1 rate proxy on the difference,
+# lambda * c / n_pixels * sum |delta| (c bits per unit; Cool-chic trains with no network rate).
+# own-l1-<c>: no shared ARM, the same L1 on Cool-chic's own ARM (control: sparsity alone).
+# Encoder side only (--nobitstream: the fixed-point bitstream ARM needs the weights on the sent
+# q-step grid). Compared with E0001's HOP and E0045's second HOP sample.
+# (docs/experiments/E0048_delta-arm.md)
+exp_id: E0048
+image_set: kodak
+images: [kodim23, kodim01]  # kodim23 first: the larger headroom (J_free -17.7% vs -6.6%)
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: [--nobitstream]
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+# own-l1 at c=64 collapsed in a 3,000-itr smoke (kodim23): all-zero weights are Cool-chic's sharpest
+# ARM (scale e^-4), so the L1 drags the own ARM there; it gets the smaller c.
+variants:  # the most telling first (jobs run image-major: kodim23's variants, then kodim01's)
+  - {name: delta-l1-64, delta_arm: {path: outputs/E0044/fixed-latent/hop.pt, l1_bits: 64}}
+  - {name: own-l1-16, delta_arm: {path: null, l1_bits: 16}}
+  - {name: delta-shared, delta_arm: {path: outputs/E0044/fixed-latent/hop.pt}}
+  - {name: init-shared, delta_arm: {path: outputs/E0044/fixed-latent/hop.pt, init_only: true}}
+  - {name: delta-l1-16, delta_arm: {path: outputs/E0044/fixed-latent/hop.pt, l1_bits: 16}}
+  - {name: own-l1-4, delta_arm: {path: null, l1_bits: 4}}
+  - {name: delta-l1-256, delta_arm: {path: outputs/E0044/fixed-latent/hop.pt, l1_bits: 256}}

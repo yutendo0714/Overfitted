@@ -35,6 +35,7 @@ class EncodeJob:
     dd: dict | None = None  # Dynamic Dictionary rate (scripts/coolchic/cc_encode_dd.py)
     shared_arm: str | None = None  # frozen shared ARM, not sent (coolchic.shared_arm_patch)
     arm_switch: dict | None = None  # switch to it after a training phase (E0047)
+    delta_arm: dict | None = None  # ARM sent as a difference from a shared one (E0048)
 
     @property
     def bitstream(self) -> Path:
@@ -48,11 +49,20 @@ class EncodeJob:
     def frame_encoder(self) -> Path:
         return self.workdir / f"{FRAME_PREFIX}frame_encoder.pt"
 
+    @property
+    def encoder_only(self) -> bool:
+        return "--nobitstream" in self.extra_args
+
     def is_done(self) -> bool:
+        if self.encoder_only:  # no bitstream, so no decoder results
+            return (self.workdir / f"{FRAME_PREFIX}results_encoder.tsv").is_file() and (
+                self.workdir / f"{FRAME_PREFIX}frame_encoder.pt"
+            ).is_file()
         return (self.workdir / f"{FRAME_PREFIX}results_decoder.tsv").is_file()
 
     def command(self) -> list[str]:
-        if self.dd is None and self.shared_arm is None and self.arm_switch is None:
+        plain = self.shared_arm is None and self.arm_switch is None and self.delta_arm is None
+        if self.dd is None and plain:
             entry = ["cc_encode.py"]
         else:
             entry = [str(DD_ENTRY), "--dd", json.dumps(self.dd or {}, sort_keys=True)]
@@ -60,6 +70,8 @@ class EncodeJob:
                 entry += ["--shared-arm", str(self.shared_arm)]
             if self.arm_switch:
                 entry += ["--arm-switch", json.dumps(self.arm_switch, sort_keys=True)]
+            if self.delta_arm:
+                entry += ["--delta-arm", json.dumps(self.delta_arm, sort_keys=True)]
         return [
             sys.executable,
             *entry,
@@ -205,9 +217,12 @@ def _num(x: str) -> float | str:
 def read_results(job: EncodeJob) -> dict:
     """Final numbers of a finished job: encoder-side estimate, decoded bitstream, file size."""
     enc = _read_ws_table(job.workdir / f"{FRAME_PREFIX}results_encoder.tsv")[-1]
-    dec = _read_ws_table(job.workdir / f"{FRAME_PREFIX}results_decoder.tsv")[-1]
+    if job.encoder_only:  # --nobitstream: the encoder-side numbers stand in for the decoded ones
+        dec, n_bytes = dict(enc), 0
+    else:
+        dec = _read_ws_table(job.workdir / f"{FRAME_PREFIX}results_decoder.tsv")[-1]
+        n_bytes = job.bitstream.stat().st_size
     n_pixels = int(float(dec["n_pixels"]))
-    n_bytes = job.bitstream.stat().st_size
     out = {
         "seq_name": dec["seq_name"],
         "lmbda": float(dec["lmbda"]),

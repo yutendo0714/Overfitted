@@ -12,6 +12,9 @@ IFCE are a frozen shared model, not counted in the network rate
 (src/overfitted/coolchic/shared_arm_patch.py). --arm-switch (E0047): the ARM trains as usual and
 is switched to the shared one (or, with "keep": true and no --shared-arm, frozen as it is) after a
 main training phase, followed by an extra phase (shared_arm_patch.enable's switch).
+--delta-arm '{"path": ..., "init_only": false, "l1_bits": 0}' (E0048): the ARM is sent as a
+difference from a shared ARM (path null: no shared ARM), optionally with an L1 rate proxy on what
+is sent (src/overfitted/coolchic/delta_arm_patch.py; encoder side only: add --nobitstream).
 """
 
 import json
@@ -21,6 +24,16 @@ from pathlib import Path
 
 from overfitted.coolchic import COOLCHIC_ROOT, dd_patch, import_coolchic
 from overfitted.paths import PROJECT_ROOT
+
+
+def _lmbda(argv: list[str]) -> float | None:
+    """The encode's --lmbda (cc_encode.py's default is 1e-3)."""
+    for i, a in enumerate(argv):
+        if a.startswith("--lmbda="):
+            return float(a.split("=", 1)[1])
+        if a == "--lmbda" and i + 1 < len(argv):
+            return float(argv[i + 1])
+    return 1e-3
 
 
 def main() -> None:
@@ -40,7 +53,30 @@ def main() -> None:
         i = argv.index("--arm-switch")
         switch = json.loads(argv[i + 1])
         argv = argv[:i] + argv[i + 2 :]
+    delta = None
+    if "--delta-arm" in argv:
+        i = argv.index("--delta-arm")
+        delta = json.loads(argv[i + 1])
+        argv = argv[:i] + argv[i + 2 :]
     import_coolchic()
+    if delta:
+        from overfitted.coolchic import delta_arm_patch
+
+        dpath = delta.get("path")
+        if dpath is not None:
+            dpath = Path(dpath)
+            dpath = dpath if dpath.is_absolute() else PROJECT_ROOT / dpath
+        delta_arm_patch.enable(
+            dpath,
+            init_only=bool(delta.get("init_only")),
+            l1_bits=float(delta.get("l1_bits", 0.0)),
+            lmbda=_lmbda(argv),
+        )
+        print(f"[cc_encode_dd] ARM as a difference from a shared ARM: {delta}", flush=True)
+        workdir = next((a.split("=", 1)[1] for a in argv if a.startswith("--workdir=")), None)
+        if workdir:
+            Path(workdir).mkdir(parents=True, exist_ok=True)
+            (Path(workdir) / "delta_arm.json").write_text(json.dumps(delta, sort_keys=True))
     if shared_arm or switch:
         from overfitted.coolchic import shared_arm_patch
 
