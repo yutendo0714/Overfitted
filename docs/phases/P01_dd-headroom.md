@@ -54,7 +54,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0030](../experiments/E0030_train-corpus.md) | 共有ヘッドの学習用の画像 64 枚 (DIV2K・CLIC の train) を符号化 | 完了。bpp・PSNR は Kodak と同じ範囲 |
 | [E0031](../experiments/E0031_corpus-head.md) | 学習画像 18 → 82 枚での共有ヘッドの伸び (seed 3 本) | 大きいヘッドと bsd が使えるようになる。fc32-bsd は Kodak −0.516%、大きい 4 枚 −1.237% (18 枚の最良より 0.08〜0.1 pt 良い)。fc64 は fc32 と同じ |
 | [E0032](../experiments/E0032_candidate-inputs.md) | 候補ごとの入力 (候補自身の幅、空間距離) | 空間距離が大きい画像で −0.10 pt (3 seed)。共有ヘッドの seed の揺れは Kodak 0.01〜0.02 pt |
-| [E0033](../experiments/E0033_compute-matched.md) | 計算量を合わせた対照 (VHOP、大きい ARM、HOP + DD を最初から符号化) | 待ち |
+| [E0033](../experiments/E0033_compute-matched.md) | 計算量を合わせた対照 (VHOP、大きい ARM、HOP + DD を最初から符号化) | 済: 1 万回ではどれも HOP に勝てない (DD +0.24〜0.44% は雑音の範囲、VHOP +0.99%、大きい ARM +1.41%)。容量を足す比較は収束した状態で (E0040) |
 | [E0034](../experiments/E0034_sparse-dd.md) | 疎な DD: 探索とヘッドを、ARM の幅 b が大きい記号などに限る (固定潜在) | 成り立つ。log2 b > −3 かつ平らでない位置で、Kodak は記号の 38% で利得の 92% (DD の費用 約 +1,150 → 約 +420 MAC/px) |
 | [E0035](../experiments/E0035_sparse-dd-finetune.md) | 疎な DD を fine-tune のループで確かめる (無作為に半分を選ぶ対照つき) | ループでも全位置の利得の 90% が残る (記号の 38%)。無作為に半分は 45%。門の中で学習した門つきフィードバックの fbg8 は全位置の fb8 の 96%、fbg32 は 101% |
 | [E0036](../experiments/E0036_gated-head.md) | 門を通る記号だけで共有ヘッドを学習する (固定潜在、seed 3 本) | 門の中の節約が 8〜15% 増える。fc32 はデータ量で伸び、記号の 38% で全位置の fc32 と同じ利得 |
