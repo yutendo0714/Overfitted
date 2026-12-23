@@ -68,3 +68,5 @@
 | [E0059](E0059_layer-sensitivity.md) | 2026-12-23 | P01 | 層ごとの感度で刻みを説明する: 高レート近似の式 (刻み ∝ √(個数 / 感度)) は探索の結果を再現し、探索の代わりになるか | running | - |
 | [E0060](E0060_qat-finetune.md) | 2026-12-23 | P01 | 学習後に刻みを粗くし、量子化を意識した短い fine-tune (STE) で取り戻す: 層ごと・モジュールごとの刻みで、+0・+1・+2 段 | running | - |
 | [E0061](E0061_coarse-ft-bitstream.md) | 2026-12-23 | P01 | 粗い刻み + STE の fine-tune を復号できるビットストリームで: 層ごとの形式と Cool-chic の形式、λ 5 点の BD-rate | running | - |
+| [E0062](E0062_coarse-ft-on-l1.md) | 2026-12-23 | P01 | 粗い刻み + STE の fine-tune は L1 (自分の ARM、c=64) の状態に上乗せできるか (λ=2e-2、復号側) | planned | - |
+| [E0063](E0063_coarse-ft-converged.md) | 2026-12-23 | P01 | 粗い刻み + STE の fine-tune は 10 万回学習した状態でも効くか (E0040 の HOP、λ=1e-3、復号側) | planned | - |
