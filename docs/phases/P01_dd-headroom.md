@@ -81,10 +81,10 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0057](../experiments/E0057_layer-qstep-stack.md) | 層ごとの刻みを、小さい ARM・L1・QAT の状態にかける (手段どうしの足し合わせ、λ=2e-2、開発用 6 枚) | 実行中 |
 | [E0058](../experiments/E0058_rdoq-passes.md) | RDOQ を 2〜3 周かける (モジュールの刻みと層ごとの刻みの両方、対照: 別の順序で 1 周。E0001 の開発用 6 枚 × λ 5 点) | 実行中 |
 | [E0059](../experiments/E0059_layer-sensitivity.md) | 層ごとの感度で刻みを説明する (高レート近似の式、層ごとの単独の測定、安い局所探索。E0056 の探索と比べる。開発用 6 枚 × λ 5 点) | 実行中 |
-| [E0060](../experiments/E0060_qat-finetune.md) | 学習後に刻みを粗くし、STE の短い fine-tune で取り戻す (層ごと・モジュールごとの刻み、+0・+1・+2 段、対照: fine-tune なし、full precision の fine-tune。λ=2e-2、開発用 6 枚) | 実行中 |
+| [E0060](../experiments/E0060_qat-finetune.md) | 学習後に刻みを粗くし、STE の短い fine-tune で取り戻す (層ごと・モジュールごとの刻み、+0・+1・+2 段、対照: fine-tune なし、full precision の fine-tune。λ=2e-2、開発用 6 枚) | 済: layer+1+ft −2.56% (layer+0 −1.25%)、module+1+ft −1.95%、STE なし −1.15%、+2 段は −0.07% (λ=2e-2、6 枚、エンコーダ側) |
 | [E0061](../experiments/E0061_coarse-ft-bitstream.md) | 粗い刻み + STE の fine-tune を復号できるビットストリームで (層ごとの形式と Cool-chic の形式、段数 0・+1 を試して良いほうを書く。開発用 6 枚 × λ 5 点) | 実行中 |
-| [E0062](../experiments/E0062_coarse-ft-on-l1.md) | 粗い刻み + STE の fine-tune を L1 (自分の ARM、c=64) の状態に重ねる (λ=2e-2、開発用 6 枚、復号側) | 待ち (E0060 のあと) |
-| [E0063](../experiments/E0063_coarse-ft-converged.md) | 粗い刻み + STE の fine-tune を 10 万回の状態に (E0040 の HOP、λ=1e-3、開発用 6 枚、復号側) | 待ち (E0060 のあと) |
+| [E0062](../experiments/E0062_coarse-ft-on-l1.md) | 粗い刻み + STE の fine-tune を L1 (自分の ARM、c=64) の状態に重ねる (λ=2e-2、開発用 6 枚、復号側) | 実行中 |
+| [E0063](../experiments/E0063_coarse-ft-converged.md) | 粗い刻み + STE の fine-tune を 10 万回の状態に (E0040 の HOP、λ=1e-3、開発用 6 枚、復号側) | 実行中 |
 | [E0064](../experiments/E0064_module-shift.md) | 刻みのずらしを群ごとに (エントロピーモデルと合成器): 潜在を固定した fine-tune では J が群の和に分かれることを使い、E0060・E0061 の試行から選ぶ。分かれることと fine-tune のばらつきを小さい GPU の実行で確かめる | 実行中 |
 
 Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
