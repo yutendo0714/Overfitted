@@ -5,11 +5,11 @@
 | ID | E0058 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0058](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0058) |
-| コード | commit `-` (branch `-`) |
-| 設定 | `configs/-` |
-| コマンド | `scripts/tmux/run.sh -` |
+| コード | commit `77574b0` (branch `phase/P01-dd-headroom`) |
+| 設定 | コマンドの引数 (下記) |
+| コマンド | `scripts/tmux/run.sh E0058-rdoq-passes-a python scripts/coolchic/rdoq_passes.py E0058 --name kodak-a --runs outputs/E0001/kodak --images kodim23 kodim03 kodim01 kodim08 kodim13 kodim19 --lmbdas 0.02 0.004 0.0001` と、`-b` (`--name kodak-b --lmbdas 0.001 0.0004`) |
 | 出力 | `outputs/E0058/` |
 
 ## 目的・仮説
