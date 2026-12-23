@@ -1,0 +1,26 @@
+# E0068: do the NN-rate methods still help after 100k iterations (the published Cool-chic 5.0
+# training length)? E0063/E0067: at 100k the post-training coarse steps + STE fine-tune keep only
+# ~63% of their 10k gain (lambda 1e-3), because the large hidden layers become more sensitive.
+# Here the training-side methods at lambda 2e-2 (where the network bits are 22% of J), on the two
+# dev images with the largest network share (kodim23, kodim03), all at n_itr=100000:
+#   hop           plain Cool-chic (the 100k baseline at this lambda)
+#   own-l1-64     E0051's own-ARM L1 (c = 64), exact network rate
+#   qat-s1-l1-16  E0054's QAT (shift 1) + L1 on the ARM and the synthesis (c = 16), exact rate
+# then requant_layer.py (E0061's settings) on each state. 10k references: E0001 / E0049:hop,
+# E0051, E0054, E0061, E0062, E0057. (docs/experiments/E0068_nn-rate-converged.md)
+exp_id: E0068
+image_set: kodak
+images: [kodim23, kodim03]
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 100000
+extra_args: []
+n_workers: 3
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: hop}
+  - name: own-l1-64
+    delta_arm: {path: null, l1_bits: 64}
+    delta_codec: {exact_rate: true}
+  - {name: qat-s1-l1-16, qat: {shift: 1}, syn_l1: {bits: 16}, delta_arm: {path: null, l1_bits: 16}}  # as E0054 (exact rate by default)
