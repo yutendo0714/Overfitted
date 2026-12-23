@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0068](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0068) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `5e816f1` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0068_nn-rate-converged.yaml`](../../configs/coolchic/E0068_nn-rate-converged.yaml) |
 | コマンド | `scripts/tmux/run.sh E0068-encode python scripts/coolchic/encode_batch.py configs/coolchic/E0068_nn-rate-converged.yaml`、終わったら `requant_layer.py E0068 --name <variant> --runs outputs/E0068/kodak --variant <variant> --images kodim23 kodim03 --lmbdas 0.02 --format layer --shifts 0 1 --ft-itr 300` を 3 つの状態に (E0061・E0062 と同じ設定) |
 | 出力 | `outputs/E0068/` |
