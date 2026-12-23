@@ -30,6 +30,10 @@ saved and of the search plan after RDOQ come from the state and from E0056.
 
 Writes outputs/<exp_id>/<name>/<stem>/lmbda-<x>.json (a rerun skips the states with a result)
 and states.csv, and logs the table to wandb.
+
+--probes-only (E0067) stops after the probes and s_g (no plans, no --search needed): about 15 s
+per state instead of 5 min. --variant / --rep read encode_batch states (<runs>/<stem>/<variant>/
+rep<r>/lmbda-<x>/), e.g. the 100k-iteration HOP of E0040.
 """
 
 from __future__ import annotations
@@ -54,16 +58,20 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--runs", type=Path, required=True, help="e.g. outputs/E0001/kodak")
     ap.add_argument("--images", nargs="+", required=True, help="stems under --runs")
     ap.add_argument("--lmbdas", nargs="+", type=float, required=True)
-    ap.add_argument(
-        "--search", type=Path, required=True, help="E0056 outputs, e.g. outputs/E0056/kodak"
-    )
+    ap.add_argument("--search", type=Path, help="E0056 outputs, e.g. outputs/E0056/kodak")
+    ap.add_argument("--probes-only", action="store_true", help="only the probes and s_g")
+    ap.add_argument("--variant", help="encode_batch variant: <runs>/<stem>/<variant>/rep<r>/")
+    ap.add_argument("--rep", type=int, default=0)
     ap.add_argument("--dataset", default="kodak", help="for overfitted.data.list_images")
     ap.add_argument("--name", default="kodak", help="run name: outputs/<exp_id>/<name>/")
     ap.add_argument("--min-shift", type=int, default=-2)
     ap.add_argument("--max-shift", type=int, default=8)
     ap.add_argument("--fit-max", type=int, default=2, help="fit s_g on probes j <= fit-max")
     ap.add_argument("--seed", type=int, default=0, help="RDOQ order")
-    return ap.parse_args()
+    args = ap.parse_args()
+    if args.search is None and not args.probes_only:
+        ap.error("--search is required unless --probes-only")
+    return args
 
 
 def best_bits(ints: torch.Tensor) -> tuple[int, int]:
@@ -137,7 +145,7 @@ def set_plan(plan: lq.Plan, steps: dict[str, float]) -> None:
         plan.best_order(g, plan.integers(g))
 
 
-def process_state(args, frame, state: Path, search: dict, lmbda: float) -> dict:
+def process_state(args, frame, state: Path, search: dict | None, lmbda: float) -> dict:
     from coolchic.component.frame import load_frame_encoder
     from coolchic.nnquant.quantstep import POSSIBLE_Q_STEP
 
@@ -162,7 +170,9 @@ def process_state(args, frame, state: Path, search: dict, lmbda: float) -> dict:
     t_probe = time.time() - t0
 
     groups = {}
-    steps = {"formula": {}, "separable": {}, "search": {}}
+    steps = {"formula": {}, "separable": {}}
+    if search is not None:
+        steps["search"] = {}
     for g in plan.groups:
         base_q, base_k = plan.base[(g.module, g.kind)]
         rows = probes[g.key]
@@ -186,7 +196,8 @@ def process_state(args, frame, state: Path, search: dict, lmbda: float) -> dict:
             ),
         )
         steps["separable"][g.key] = base_q * 2.0 ** sep[0]
-        steps["search"][g.key] = 2.0 ** search["steps"][g.key][0]
+        if search is not None:
+            steps["search"][g.key] = 2.0 ** search["steps"][g.key][0]
         groups[g.key] = {
             "n": n,
             "base_log2": round(math.log2(base_q)),
@@ -198,6 +209,11 @@ def process_state(args, frame, state: Path, search: dict, lmbda: float) -> dict:
 
     res = {"state": str(state), "lmbda": lmbda, "j_full_precision_noNN": j0, "groups": groups}
     rows = {"saved": j_saved}
+    if search is None:  # --probes-only
+        j_saved["dJ_vs_saved_pct"] = 0.0
+        res["rows"] = rows
+        res["seconds"] = {"probe": t_probe, "total": time.time() - t0}
+        return res
     steps["module"] = {g.key: plan.base[(g.module, g.kind)][0] for g in plan.groups}
     plans = {  # name: (start, local search, RDOQ)
         "formula": ("formula", False, True),
@@ -265,12 +281,15 @@ def main() -> None:
                 frame.set_frame_data(load_frame_data_from_file(str(paths[stem]), 0))
                 frame.set_refs_data([])
                 frame = frame_to_device(frame, device)
-                search = json.loads(
-                    (args.search / stem / f"lmbda-{lmbda:g}" / "result.json").read_text()
-                )
-                res = process_state(
-                    args, frame, args.runs / stem / f"lmbda-{lmbda:g}", search, lmbda
-                )
+                search = None
+                if not args.probes_only:
+                    search = json.loads(
+                        (args.search / stem / f"lmbda-{lmbda:g}" / "result.json").read_text()
+                    )
+                state = args.runs / stem
+                if args.variant:
+                    state = state / args.variant / f"rep{args.rep}"
+                res = process_state(args, frame, state / f"lmbda-{lmbda:g}", search, lmbda)
                 out.parent.mkdir(parents=True, exist_ok=True)
                 out.write_text(json.dumps(res, indent=1))
             for name, r in res["rows"].items():
@@ -286,6 +305,10 @@ def main() -> None:
     gdf.to_csv(run.out_dir / "groups.csv", index=False)
     table = df.pivot_table(index="lmbda", columns="row", values="dJ_vs_saved_pct", aggfunc="mean")
     print(table.round(3).to_string(), flush=True)
+    if args.probes_only:
+        run.wandb_run.log({"groups": wandb.Table(dataframe=gdf)})
+        run.finish({f"n_states_lmbda_{lm:g}": int((df.lmbda == lm).sum()) for lm in args.lmbdas})
+        return
     errs = {}
     for name in ("formula", "separable", "formula+cd1", "module+cd1"):
         e = (gdf[f"{name}_shift"] - gdf.search_shift).abs()
