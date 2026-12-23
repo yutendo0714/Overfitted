@@ -400,6 +400,109 @@ def store(plan: Plan) -> None:
             cc.nn_expgol_cnt.set_value(plan.order[g.key], g.module, g.kind)
 
 
+def shift_steps(plan: Plan, shift: int) -> None:
+    """Every group `shift` steps (powers of 2) coarser, within Cool-chic's possible steps."""
+    from coolchic.nnquant.quantstep import POSSIBLE_Q_STEP
+
+    for g in plan.groups:
+        allowed = [round(math.log2(float(s))) for s in POSSIBLE_Q_STEP.get_value(g.module, g.kind)]
+        e = round(math.log2(plan.step[g.key])) + shift
+        plan.step[g.key] = 2.0 ** min(max(e, min(allowed)), max(allowed))
+
+
+def round_to_plan(plan: Plan) -> None:
+    """The parameters rounded to the plan's steps (a step that needs integers beyond Cool-chic's
+    limit is made coarser), and the cheapest order of each group."""
+    for m in plan.modules:
+        while not plan.quantize(m):
+            for g in plan.module_groups(m):
+                x = torch.cat([plan.fp[m][n].flatten() for n in g.names])
+                if (x / plan.step[g.key]).round().abs().max() > MAX_INT:
+                    plan.step[g.key] *= 2
+    for g in plan.groups:
+        plan.best_order(g, plan.integers(g))
+
+
+def _forward_kwargs(frame) -> dict:
+    return {
+        "reference_frames": [r.data for r in frame.refs_data],
+        "quantizer_noise_type": "none",
+        "quantizer_type": "hardround",
+        "AC_MAX_VAL": -1,
+        "flag_additional_outputs": False,
+    }
+
+
+def _rd_without_nn(frame_encoder, frame, lmbda: float, params: dict):
+    """Distortion + lmbda * latent rate with the given network parameters substituted."""
+    from coolchic.training.loss import loss_function
+
+    out = torch.func.functional_call(frame_encoder, params, args=(), kwargs=_forward_kwargs(frame))
+    return loss_function(
+        decoded_image=out.decoded_image,
+        rate_latent_bit=out.rate,
+        target_image=frame.data.data,
+        dist_weight={"mse": 1.0},
+        lmbda=lmbda,
+        total_rate_nn_bit=0.0,
+        compute_logs=False,
+    ).loss
+
+
+def finetune(
+    frame_encoder, frame, lmbda: float, plan: Plan, itr: int = 300, lr: float = 1e-4,
+    eval_every: int = 25,
+) -> dict:  # fmt: skip
+    """Quantization-aware fine-tune of the sent networks at the plan's steps (E0060), from
+    plan.fp: Adam on the network parameters, the forward on the rounded values (straight-through
+    gradient), loss = distortion + lmbda * latent rate (hard-rounded latents, which get no
+    gradient), cosine learning rate from lr to lr / 100; the parameters of the best rounded cost
+    (checked every eval_every iterations, and before the first) go to plan.fp and the networks.
+    The forwards run in Cool-chic's training mode: its eval mode rounds the decoded image to 8 bits,
+    which passes no gradient to the synthesis."""
+    prefix = "coolchic_enc.residue."
+    params = dict(frame_encoder.named_parameters())
+    step, nn = {}, {}
+    for g in plan.groups:
+        for n in g.names:
+            full = prefix + g.module + "." + n
+            step[full] = plan.step[g.key]
+            nn[full] = params[full]
+            nn[full].data.copy_(plan.fp[g.module][n])
+
+    def rounded(ste: bool) -> dict:
+        if ste:
+            return {k: p + (torch.round(p / step[k]) * step[k] - p).detach() for k, p in nn.items()}
+        return {k: torch.round(p.detach() / step[k]) * step[k] for k, p in nn.items()}
+
+    def score() -> float:
+        frame_encoder.set_to_eval()
+        with torch.no_grad():
+            return float(_rd_without_nn(frame_encoder, frame, lmbda, rounded(False)))
+
+    best = (score(), {k: p.detach().clone() for k, p in nn.items()}, 0)
+    start = best[0]
+    opt = torch.optim.Adam(list(nn.values()), lr=lr)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, max(itr, 1), eta_min=lr / 100)
+    for it in range(1, itr + 1):
+        frame_encoder.set_to_train()
+        loss = _rd_without_nn(frame_encoder, frame, lmbda, rounded(True))
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        opt.step()
+        sched.step()
+        if it % eval_every == 0 or it == itr:
+            j = score()
+            if j < best[0]:
+                best = (j, {k: p.detach().clone() for k, p in nn.items()}, it)
+    frame_encoder.set_to_eval()
+    with torch.no_grad():
+        for k, v in best[1].items():
+            nn[k].data.copy_(v)
+    plan.fp = {m: getattr(plan.cc, m).get_param() for m in plan.modules}
+    return {"start": start, "best": best[0], "best_itr": best[2]}
+
+
 def quantize(
     frame_encoder,
     frame,
@@ -408,22 +511,50 @@ def quantize(
     sweeps: int = 2,
     seed: int = 0,
     rdoq_passes: int = 1,
+    split=SPLIT,
+    shifts=(0,),
+    ft_itr: int = 0,
+    lr: float = 1e-4,
 ) -> Plan:
     """Instead of quantize_model + rdoq_model, on a frame encoder with full-precision networks:
-    Cool-chic's module search, layer steps by coordinate descent, RDOQ with those steps
-    (rdoq_passes times, seeds seed, seed + 1, ...: a second pass gave a further -0.19% of J on
-    kodim23 at lmbda 2e-2, a third -0.06%; Cool-chic runs one)."""
+    Cool-chic's module search, layer steps by coordinate descent (split modules only; split=()
+    keeps Cool-chic's format), then for each shift in shifts: every step that much coarser, a
+    quantization-aware fine-tune at those steps (ft_itr > 0, E0060), rounding, RDOQ (rdoq_passes
+    times, seeds seed, seed + 1, ...: a second pass gave a further -0.19% of J on kodim23 at lmbda
+    2e-2; Cool-chic runs one); the shift of the lowest RD cost is kept. plan.trials holds the
+    cost of every shift."""
     from coolchic.nnquant.quantizemodel import quantize_model
 
     cc = frame_encoder.coolchic_enc["residue"]
     fp = {m: getattr(cc, m).get_param() for m in cc.modules_to_send}
     quantize_model(frame_encoder, frame, {"mse": 1.0}, lmbda)
-    plan = Plan(cc, fp)
-    plan.from_module_search()
-    search(frame_encoder, frame, lmbda, plan, radius, sweeps)
-    for i in range(rdoq_passes):
-        rdoq(frame_encoder, frame, lmbda, plan, seed + i)
+    searched = Plan(cc, fp, split)
+    searched.from_module_search()
+    if split:
+        search(frame_encoder, frame, lmbda, searched, radius, sweeps)
+    best, trials = None, {}
+    for shift in shifts:
+        plan = Plan(cc, {m: {k: v.clone() for k, v in d.items()} for m, d in fp.items()}, split)
+        plan.base = dict(searched.base)
+        plan.step, plan.order = dict(searched.step), dict(searched.order)
+        shift_steps(plan, shift)
+        for m in plan.modules:
+            getattr(cc, m).set_param(fp[m])
+        info = finetune(frame_encoder, frame, lmbda, plan, ft_itr, lr) if ft_itr > 0 else {}
+        round_to_plan(plan)
+        for i in range(rdoq_passes):
+            rdoq(frame_encoder, frame, lmbda, plan, seed + i)
+        plan.check_grid()
+        cost = evaluate(frame_encoder, frame, lmbda, plan)
+        trials[shift] = {**cost, **info}
+        if best is None or cost["loss"] < best[0]:
+            params = {m: getattr(cc, m).get_param() for m in plan.modules}
+            best = (cost["loss"], plan, params, shift)
+    _, plan, params, shift = best
+    for m in plan.modules:
+        getattr(cc, m).set_param(params[m])
     plan.check_grid()
+    plan.trials, plan.shift = trials, shift
     store(plan)
     return plan
 

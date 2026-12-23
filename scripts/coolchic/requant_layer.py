@@ -6,6 +6,11 @@ bitstream in layer_quant's format, decoded back with layer_quant's decoder, and 
 and rate (every byte of the file), computed as cc_encode.py writes results_decoder.tsv. The
 reference is the state's own bitstream (its results_decoder.tsv: Cool-chic's codec).
 
+Options of E0061 (E0060's coarser steps): --shifts tries every step that many powers of 2 coarser
+after the search and keeps the shift of the lowest encoder-side RD cost; --ft-itr fine-tunes the
+networks at those steps first (straight-through, layer_quant.finetune); --format module keeps
+Cool-chic's format (no steps per layer, Cool-chic's own writer and decoder).
+
 Writes outputs/<exp_id>/<name>/<stem>/lmbda-<x>/{bitstream.cool, result.json} (a rerun skips the
 states with a result) and states.csv, and logs the table to wandb.
 """
@@ -37,6 +42,11 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--radius", type=int, default=4)
     ap.add_argument("--sweeps", type=int, default=2)
     ap.add_argument("--seed", type=int, default=0, help="RDOQ order")
+    ap.add_argument("--format", choices=["layer", "module"], default="layer")
+    ap.add_argument("--shifts", nargs="+", type=int, default=[0], help="see the docstring")
+    ap.add_argument("--ft-itr", type=int, default=0, help="quantization-aware fine-tune (E0060)")
+    ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--rdoq-passes", type=int, default=1)
     return ap.parse_args()
 
 
@@ -85,11 +95,16 @@ def process_state(args, frame, cs, image: Path, state: Path, out: Path, lmbda: f
     saved.from_module_search()
     enc_saved = lq.evaluate(fe, frame, lmbda, saved)
     cc._load_full_precision_param()
-    plan = lq.quantize(fe, frame, lmbda, args.radius, args.sweeps, args.seed)
+    plan = lq.quantize(
+        fe, frame, lmbda, args.radius, args.sweeps, args.seed, args.rdoq_passes,
+        split=() if args.format == "module" else lq.SPLIT, shifts=args.shifts,
+        ft_itr=args.ft_itr, lr=args.lr,
+    )  # fmt: skip
     enc_layer = lq.evaluate(fe, frame, lmbda, plan)
     t_quant = time.time() - t0
 
-    lq.install_encoder()
+    if args.format == "layer":
+        lq.install_encoder()  # module: Cool-chic's own writer and decoder, untouched
     out.mkdir(parents=True, exist_ok=True)
     bitstream = out / "bitstream.cool"
     n_bytes = len(encode_frame(fe, str(bitstream), cs))
@@ -109,12 +124,16 @@ def process_state(args, frame, cs, image: Path, state: Path, out: Path, lmbda: f
         "enc_dJ_pct": 100 * (enc_layer["loss"] / enc_saved["loss"] - 1),
         "steps": {k: [round(math.log2(q), 2), o] for k, (q, o) in plan.as_dict().items()},
         "table_symbols": plan.table_symbols(),
+        "format": args.format,
+        "shift": plan.shift,
+        "trials": {str(k): v for k, v in plan.trials.items()},
         "seconds": {"quantize": t_quant, "encode": t_enc, "decode": t_dec},
     }
     print(
         f"  dJ {res['dJ_pct']:+.2f}% (encoder estimate {res['enc_dJ_pct']:+.2f}%) "
         f"PSNR {ref['psnr']:.3f} -> {dec['psnr']:.3f} bpp {ref['bpp']:.5f} -> {dec['bpp']:.5f} "
-        f"table {plan.table_bits()} bits [{t_quant:.0f}+{t_enc:.0f}+{t_dec:.0f}s]",
+        f"table {plan.table_bits()} bits shift {plan.shift} "
+        f"[{t_quant:.0f}+{t_enc:.0f}+{t_dec:.0f}s]",
         flush=True,
     )
     return res
