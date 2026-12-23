@@ -5,11 +5,11 @@
 | ID | E0064 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0064](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0064) |
 | コード | commit `-` (branch `phase/P01-dd-headroom`) |
 | 設定 | なし (E0060・E0061 の出力の解析。確認の GPU の実行は下記) |
-| コマンド | (解析のスクリプトは結果とともに記す) |
+| コマンド | 確かめ: `scripts/tmux/run.sh E0064-check-r1 python scripts/coolchic/qat_finetune.py E0064 --name check-r1 --runs outputs/E0001/kodak --layer-plans outputs/E0056/kodak --images kodim23 kodim03 --lmbdas 0.02 --variants layer+0+ft layer+1+ft layer+a0i0u1s1+ft layer+a1i1u0s0+ft` と、そのあと同じものを `--name check-r2` で。解析のスクリプトは結果とともに記す |
 | 出力 | `outputs/E0064/` |
 
 ## 目的・仮説
@@ -51,6 +51,9 @@ E0060 の途中 4 枚 (λ=2e-2) を群に分けた予備:
 - 群の項: 群 E = λ · 潜在の bpp + λ/N · (ARM + IFCE のビット)、群 S = MSE + λ/N · (合成器 + アップサンプリングのビット)、表 = λ/N · 表のビット。MSE = J − λ · (潜在 + NN の bpp)。
 - 群ごとの最良: 各群で、項が最小の段数を選ぶ。組み合わせた J の予想 = 2 つの群の最小の和 + 表 (2 つの試行の表の平均で近似)。
 - 確かめ (H-MS2): 組み合わせが全体の最良と違う状態があれば、その状態で 2 つの試行の群のパラメータを組み合わせ、実際に J を測る (`layer_quant` に組み合わせの機能を足してから)。
+- 分かれることの直接の確かめ (GPU、小さい): kodim23・kodim03 (λ=2e-2、E0001 の状態) で、[`qat_finetune.py`](../../scripts/coolchic/qat_finetune.py) の変種 layer+0+ft、layer+1+ft、layer+a0i0u1s1+ft (群 E は 0 段、群 S は +1 段)、layer+a1i1u0s0+ft (その逆) を、同じ設定で 2 回 (check-r1、check-r2) 走らせる。
+  - 群を混ぜた変種の群の項が、全体を同じ段数ずらした変種の同じ群の項と一致するか (H-MS2)。
+  - 2 回の差から、fine-tune の実行ごとのばらつき (GPU の浮動小数点の非決定性が 300 回の学習で増幅される分) を測る。E0061 の module の形式の kodim23 (λ=2e-2) は、試運転 −3.22% と本番 −3.00% で 0.2 pt 違った。
 
 ## 結果
 
