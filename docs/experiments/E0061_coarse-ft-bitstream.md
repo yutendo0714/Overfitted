@@ -5,11 +5,11 @@
 | ID | E0061 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0061](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0061) |
-| コード | commit `-` (branch `-`) |
-| 設定 | `configs/-` |
-| コマンド | `scripts/tmux/run.sh -` |
+| コード | commit `bf3789c` (branch `phase/P01-dd-headroom`) |
+| 設定 | コマンドの引数 (下記) |
+| コマンド | `scripts/tmux/run.sh E0061-layer-a python scripts/coolchic/requant_layer.py E0061 --runs outputs/E0001/kodak --images kodim23 kodim03 kodim01 kodim08 kodim13 kodim19 --shifts 0 1 --ft-itr 300 --name layer-a --format layer --lmbdas 0.02 0.004 0.0001`。同じく layer-b (`--lmbdas 0.001 0.0004`)、module-a・module-b (`--format module`) |
 | 出力 | `outputs/E0061/` |
 
 ## 目的・仮説
@@ -35,6 +35,8 @@ E0060 (エンコーダ側の J、λ=2e-2) では、学習後に刻みを 1 段�
   3. エンコーダ側の J が小さい段数を選び、ビットストリームを書く。復号して、cc_encode.py と同じ式で J (復号画像の PSNR、ファイルの全バイト)。
 - 基準: 同じ状態の E0001 のビットストリーム (Cool-chic の形式) の復号の結果。E0056 (layer、段数 0、fine-tune なし) との差も見る。
 - BD-rate: `layer_summary.py` と同じ計算 (pchip、画像ごとと 6 枚をまとめた曲線)。
+- 4 並列 (形式 × λ の組)。GPU は他のジョブと共有する。
+- 試運転 (kodim23、λ=2e-2): layer の形式で復号 −4.45% (推定 −4.57%、+1 段を選択、表 300 bit)、module の形式で復号 −3.22% (推定 −3.32%、+1 段を選択、Cool-chic 自身の書き出しとデコーダ)。量子化し直しは GPU を共有して 240〜425 秒、書き出しと復号は 4 秒ずつ。
 
 ## 結果
 
