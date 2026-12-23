@@ -22,6 +22,9 @@ variant <steps>+<shift>[+<ft>]:
           ft-lat   as ft, and the latents trained too: rounded in the forward, the gradient of
                    softround at temperature --t-lat in the backward (Cool-chic's "ste"), learning
                    rate --lr-lat on the same cosine; the best latents are kept with the networks
+          ftg      as ft, but the best point is kept per group: the ARM and IFCE parameters of
+                   the lowest latent rate, the synthesis and upsampling ones of the lowest
+                   distortion (with the latents fixed, the two groups do not interact, E0064)
 
 then rounding to the steps (orders: the cheapest), RDOQ (--rdoq-passes, seed 0, 1, ...), and the
 encoder-side RD cost (exact NN bits; E0056 found it within 0.01 pt of the decoded one on average).
@@ -85,7 +88,8 @@ def parse_shift(tok: str) -> dict[str, int]:
     return shift
 
 
-FT_MODES = ("", "ft", "ft-fp", "ft-lat")
+FT_MODES = ("", "ft", "ft-fp", "ft-lat", "ftg")
+GROUP_E = ("arm", "ifce")  # the entropy model: only the latent rate depends on it
 
 
 def parse_variant(v: str) -> tuple[str, dict[str, int], str]:
@@ -124,7 +128,8 @@ def finetune(fe, frame, lmbda: float, plan: lq.Plan, mode: str, args) -> dict:
     """Fine-tune the network parameters from plan.fp at the plan's steps (mode 'ft': rounded
     forward, straight-through; 'ft-fp': full precision forward; 'ft-lat': as 'ft' with the latents
     trained too); leaves the parameters of the best rounded RD cost (without the network bits) in
-    plan.fp and in the networks (and the latents of that point in the encoder, for 'ft-lat')."""
+    plan.fp and in the networks (and the latents of that point in the encoder, for 'ft-lat'; for
+    'ftg' the point of each group's own term)."""
     params = dict(fe.named_parameters())
     lat = {k: p for k, p in params.items() if ".latent_grids." in k} if mode == "ft-lat" else {}
     step_of, nn = {}, {}
@@ -141,16 +146,22 @@ def finetune(fe, frame, lmbda: float, plan: lq.Plan, mode: str, args) -> dict:
                     for k, p in nn.items()}  # fmt: skip
         return {k: torch.round(p.detach() / step_of[k]) * step_of[k] for k, p in nn.items()}
 
-    def score() -> float:
+    def score() -> tuple[float, float]:
+        """(distortion, lmbda * latent rate) at the rounded parameters."""
         fe.set_to_eval()
         with torch.no_grad():
-            return _rounded_rd(fe, frame, lmbda, rounded(False))
+            return _rounded_rd(fe, frame, lmbda, rounded(False), parts=True)
 
-    def snapshot() -> dict:
-        return {k: p.detach().clone() for k, p in {**nn, **lat}.items()}
+    def snapshot(keys=None) -> dict:
+        both = {**nn, **lat}
+        return {k: p.detach().clone() for k, p in both.items() if keys is None or k in keys}
 
-    best = (score(), snapshot(), 0)
-    start = best[0]
+    e_keys = {k for k in nn if k[len(PREFIX) :].split(".")[0] in GROUP_E}
+    s_keys = set(nn) - e_keys
+    d0, r0 = score()
+    start = d0 + r0
+    best = (start, snapshot(), 0)
+    best_e, best_s = (r0, snapshot(e_keys), 0), (d0, snapshot(s_keys), 0)
     if lat:  # the same cosine (to 1/100 of the start) on both learning rates
         opt = torch.optim.Adam([{"params": list(nn.values()), "lr": args.lr},
                                 {"params": list(lat.values()), "lr": args.lr_lat}])  # fmt: skip
@@ -165,7 +176,7 @@ def finetune(fe, frame, lmbda: float, plan: lq.Plan, mode: str, args) -> dict:
     trace = []
     for it in range(1, args.ft_itr + 1):
         fe.set_to_train()  # no 8-bit rounding of the decoded image; latents still hardround
-        if mode in ("ft", "ft-lat"):
+        if mode in ("ft", "ft-lat", "ftg"):
             loss = _rounded_rd(fe, frame, lmbda, rounded(True), grad=True, **kw)
         else:
             loss = rd_no_nn(fe, frame, lmbda)
@@ -174,16 +185,25 @@ def finetune(fe, frame, lmbda: float, plan: lq.Plan, mode: str, args) -> dict:
         opt.step()
         sched.step()
         if it % args.eval_every == 0 or it == args.ft_itr:
-            j = score()
-            trace.append((it, j))
-            if j < best[0]:
-                best = (j, snapshot(), it)
+            d, r = score()
+            trace.append((it, d + r))
+            if d + r < best[0]:
+                best = (d + r, snapshot(), it)
+            if r < best_e[0]:
+                best_e = (r, snapshot(e_keys), it)
+            if d < best_s[0]:
+                best_s = (d, snapshot(s_keys), it)
+    info = {"start": start, "best": best[0], "best_itr": best[2], "trace": trace}
+    if mode == "ftg":
+        best = (best_e[0] + best_s[0], {**best_e[1], **best_s[1]}, None)
+        info.update(best=best[0], best_itr=f"E{best_e[2]}/S{best_s[2]}", joint_best=info["best"],
+                    joint_best_itr=info["best_itr"])  # fmt: skip
     fe.set_to_eval()
     with torch.no_grad():
         for k, v in best[1].items():
             {**nn, **lat}[k].data.copy_(v)
     plan.fp = {m: getattr(plan.cc, m).get_param() for m in plan.modules}
-    return {"start": start, "best": best[0], "best_itr": best[2], "trace": trace}
+    return info
 
 
 def _kw(frame) -> dict:
@@ -196,9 +216,10 @@ def _kw(frame) -> dict:
     }
 
 
-def _rounded_rd(fe, frame, lmbda: float, params: dict, grad: bool = False, **kw):
+def _rounded_rd(fe, frame, lmbda: float, params: dict, grad: bool = False, parts=False, **kw):
     """rd_no_nn with the given network parameters substituted (torch.func.functional_call);
-    kw overrides the forward's arguments (e.g. the latents' quantizer)."""
+    kw overrides the forward's arguments (e.g. the latents' quantizer). parts: the pair
+    (distortion, lmbda * latent rate) instead of their sum."""
     from coolchic.training.loss import loss_function
 
     out = torch.func.functional_call(fe, params, args=(), kwargs={**_kw(frame), **kw})
@@ -211,6 +232,8 @@ def _rounded_rd(fe, frame, lmbda: float, params: dict, grad: bool = False, **kw)
         total_rate_nn_bit=0.0,
         compute_logs=False,
     )
+    if parts:
+        return lo.dist, lmbda * lo.rate_bpp
     return lo.loss if grad else float(lo.loss)
 
 
