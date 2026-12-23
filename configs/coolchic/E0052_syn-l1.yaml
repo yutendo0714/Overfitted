@@ -1,0 +1,22 @@
+# E0052: the L1 rate proxy of E0048 (lambda * c / n_pixels * sum |p|) on Cool-chic's own synthesis
+# (src/overfitted/coolchic/syn_l1_patch.py). At lambda 2e-2 the synthesis is about 40% of the
+# network bits; E0049 found a smaller synthesis gains on kodim23 and loses on kodim03 (-1.8% /
+# +5.5% against HOP), so let the training choose per image. c swept over 4, 16, 64 with the ARM
+# untouched, and c = 16 on both the ARM and the synthesis (against E0051's own-l1-16, the ARM
+# alone). Exact network rate in the q-step search (delta_codec, as E0051). Decoded side, against
+# HOP (E0001, E0045, E0049) and E0051's hop-exact. (docs/experiments/E0052_syn-l1.md)
+exp_id: E0052
+image_set: kodak
+images: [kodim23, kodim03, kodim01, kodim08, kodim13, kodim19]  # E0049's order
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: syn-l1-16, syn_l1: {bits: 16}}
+  - {name: syn-l1-4, syn_l1: {bits: 4}}
+  - {name: syn-l1-64, syn_l1: {bits: 64}}
+  - {name: all-l1-16, syn_l1: {bits: 16}, delta_arm: {path: null, l1_bits: 16}}
