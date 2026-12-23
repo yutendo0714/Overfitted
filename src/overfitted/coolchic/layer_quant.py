@@ -433,12 +433,13 @@ def _forward_kwargs(frame) -> dict:
     }
 
 
-def _rd_without_nn(frame_encoder, frame, lmbda: float, params: dict):
-    """Distortion + lmbda * latent rate with the given network parameters substituted."""
+def _rd_without_nn(frame_encoder, frame, lmbda: float, params: dict, parts: bool = False):
+    """Distortion + lmbda * latent rate with the given network parameters substituted (parts: the
+    pair (distortion, lmbda * latent rate) as floats instead)."""
     from coolchic.training.loss import loss_function
 
     out = torch.func.functional_call(frame_encoder, params, args=(), kwargs=_forward_kwargs(frame))
-    return loss_function(
+    lo = loss_function(
         decoded_image=out.decoded_image,
         rate_latent_bit=out.rate,
         target_image=frame.data.data,
@@ -446,12 +447,16 @@ def _rd_without_nn(frame_encoder, frame, lmbda: float, params: dict):
         lmbda=lmbda,
         total_rate_nn_bit=0.0,
         compute_logs=False,
-    ).loss
+    )
+    return (lo.dist, lmbda * lo.rate_bpp) if parts else lo.loss
+
+
+ENTROPY_MODEL = ("arm", "ifce")  # with the latents fixed, only the latent rate depends on these
 
 
 def finetune(
     frame_encoder, frame, lmbda: float, plan: Plan, itr: int = 300, lr: float = 1e-4,
-    eval_every: int = 25,
+    eval_every: int = 25, select: str = "joint",
 ) -> dict:  # fmt: skip
     """Quantization-aware fine-tune of the sent networks at the plan's steps (E0060), from
     plan.fp: Adam on the network parameters, the forward on the rounded values (straight-through
@@ -459,7 +464,13 @@ def finetune(
     gradient), cosine learning rate from lr to lr / 100; the parameters of the best rounded cost
     (checked every eval_every iterations, and before the first) go to plan.fp and the networks.
     The forwards run in Cool-chic's training mode: its eval mode rounds the decoded image to 8 bits,
-    which passes no gradient to the synthesis."""
+    which passes no gradient to the synthesis.
+    select "group" (E0064, E0066) keeps the best point per group instead: the ARM and IFCE
+    parameters of the lowest latent rate, the synthesis and upsampling ones of the lowest
+    distortion. With the latents fixed the two terms depend on disjoint parameters, so the pair is
+    at least as good as the best joint point."""
+    if select not in ("joint", "group"):
+        raise ValueError(f"select {select!r}")
     prefix = "coolchic_enc.residue."
     params = dict(frame_encoder.named_parameters())
     step, nn = {}, {}
@@ -475,13 +486,20 @@ def finetune(
             return {k: p + (torch.round(p / step[k]) * step[k] - p).detach() for k, p in nn.items()}
         return {k: torch.round(p.detach() / step[k]) * step[k] for k, p in nn.items()}
 
-    def score() -> float:
+    def score() -> tuple[float, float]:
         frame_encoder.set_to_eval()
         with torch.no_grad():
-            return float(_rd_without_nn(frame_encoder, frame, lmbda, rounded(False)))
+            return _rd_without_nn(frame_encoder, frame, lmbda, rounded(False), parts=True)
 
-    best = (score(), {k: p.detach().clone() for k, p in nn.items()}, 0)
-    start = best[0]
+    def snapshot(keys) -> dict:
+        return {k: nn[k].detach().clone() for k in keys}
+
+    e_keys = [k for k in nn if k[len(prefix) :].split(".")[0] in ENTROPY_MODEL]
+    s_keys = [k for k in nn if k not in e_keys]
+    d, r = score()
+    start = d + r
+    best = (start, snapshot(nn), 0)
+    best_e, best_s = (r, snapshot(e_keys), 0), (d, snapshot(s_keys), 0)
     opt = torch.optim.Adam(list(nn.values()), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, max(itr, 1), eta_min=lr / 100)
     for it in range(1, itr + 1):
@@ -492,15 +510,24 @@ def finetune(
         opt.step()
         sched.step()
         if it % eval_every == 0 or it == itr:
-            j = score()
-            if j < best[0]:
-                best = (j, {k: p.detach().clone() for k, p in nn.items()}, it)
+            d, r = score()
+            if d + r < best[0]:
+                best = (d + r, snapshot(nn), it)
+            if r < best_e[0]:
+                best_e = (r, snapshot(e_keys), it)
+            if d < best_s[0]:
+                best_s = (d, snapshot(s_keys), it)
+    info = {"start": start, "best": best[0], "best_itr": best[2]}
+    if select == "group":
+        info.update(joint_best=best[0], joint_best_itr=best[2], best=best_e[0] + best_s[0],
+                    best_itr=f"E{best_e[2]}/S{best_s[2]}")  # fmt: skip
+        best = (info["best"], {**best_e[1], **best_s[1]}, None)
     frame_encoder.set_to_eval()
     with torch.no_grad():
         for k, v in best[1].items():
             nn[k].data.copy_(v)
     plan.fp = {m: getattr(plan.cc, m).get_param() for m in plan.modules}
-    return {"start": start, "best": best[0], "best_itr": best[2]}
+    return info
 
 
 def quantize(
@@ -515,6 +542,7 @@ def quantize(
     shifts=(0,),
     ft_itr: int = 0,
     lr: float = 1e-4,
+    select: str = "joint",
 ) -> Plan:
     """Instead of quantize_model + rdoq_model, on a frame encoder with full-precision networks:
     Cool-chic's module search, layer steps by coordinate descent (split modules only; split=()
@@ -522,7 +550,7 @@ def quantize(
     quantization-aware fine-tune at those steps (ft_itr > 0, E0060), rounding, RDOQ (rdoq_passes
     times, seeds seed, seed + 1, ...: a second pass gave a further -0.19% of J on kodim23 at lmbda
     2e-2; Cool-chic runs one); the shift of the lowest RD cost is kept. plan.trials holds the
-    cost of every shift."""
+    cost of every shift. select: how the fine-tune keeps its best point (finetune)."""
     from coolchic.nnquant.quantizemodel import quantize_model
 
     cc = frame_encoder.coolchic_enc["residue"]
@@ -540,7 +568,9 @@ def quantize(
         shift_steps(plan, shift)
         for m in plan.modules:
             getattr(cc, m).set_param(fp[m])
-        info = finetune(frame_encoder, frame, lmbda, plan, ft_itr, lr) if ft_itr > 0 else {}
+        info = {}
+        if ft_itr > 0:
+            info = finetune(frame_encoder, frame, lmbda, plan, ft_itr, lr, select=select)
         round_to_plan(plan)
         for i in range(rdoq_passes):
             rdoq(frame_encoder, frame, lmbda, plan, seed + i)

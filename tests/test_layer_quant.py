@@ -35,6 +35,19 @@ def cc(monkeypatch):
     return fe.coolchic_enc["residue"]
 
 
+@pytest.fixture
+def fe():
+    from overfitted.coolchic import import_coolchic
+
+    import_coolchic()
+    from coolchic.component.frame import load_frame_encoder
+
+    fe = load_frame_encoder(str(STATE / "0000-frame_encoder.pt"))
+    fe.to_device("cpu")
+    fe.set_to_eval()
+    return fe
+
+
 def _overrides(cc) -> lq.Plan:
     """Coarser, finer and same-step overrides in every split module; the parameters are put on
     their new grids and the plan stored for the writer."""
@@ -155,3 +168,38 @@ def test_without_a_plan_the_payload_is_cool_chics(cc):
     for m in ("synthesis", "upsampling"):
         for n, v in getattr(cc, m).get_param().items():
             assert torch.equal(dec[m].get_param()[n], v)
+
+
+@needs_state
+def test_group_select_combines_the_best_point_of_each_group(fe):
+    """With the latents fixed, the entropy model (ARM, IFCE) only moves the latent rate and the
+    synthesis (synthesis, upsampling) only the distortion: the pair of each group's best point
+    scores exactly the sum of the two, at least as low as the best joint point."""
+    from coolchic.io.io import load_frame_data_from_file
+    from coolchic.utils.codingstructure import CodingStructure
+
+    from overfitted.data import list_images
+
+    cc = fe.coolchic_enc["residue"]
+    path = next(p for p in list_images("kodak") if p.stem == "kodim01")
+    cs = CodingStructure(n_frames=1, intra_pos=[0], p_pos=[], seq_name="kodim01", frame_offset=0)
+    frame = cs.get_frame_from_coding_order(0)
+    frame.set_frame_data(load_frame_data_from_file(str(path), 0))
+    frame.set_refs_data([])
+    plan = lq.Plan(cc)
+    plan.from_module_search()  # the saved steps (loading full precision forgets them)
+    cc._load_full_precision_param()
+    plan.fp = {m: getattr(cc, m).get_param() for m in cc.modules_to_send}
+    lq.shift_steps(plan, 1)
+    info = lq.finetune(fe, frame, 0.02, plan, itr=4, lr=1e-3, eval_every=1, select="group")
+    assert info["best"] <= info["joint_best"] + 1e-12
+    rounded = {}
+    for g in plan.groups:
+        q = plan.step[g.key]
+        for n in g.names:
+            x = plan.fp[g.module][n]
+            rounded[f"coolchic_enc.residue.{g.module}.{n}"] = torch.round(x / q) * q
+    fe.set_to_eval()
+    with torch.no_grad():
+        d, r = lq._rd_without_nn(fe, frame, 0.02, rounded, parts=True)
+    assert d + r == pytest.approx(info["best"], rel=1e-6)

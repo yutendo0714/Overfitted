@@ -8,8 +8,9 @@ reference is the state's own bitstream (its results_decoder.tsv: Cool-chic's cod
 
 Options of E0061 (E0060's coarser steps): --shifts tries every step that many powers of 2 coarser
 after the search and keeps the shift of the lowest encoder-side RD cost; --ft-itr fine-tunes the
-networks at those steps first (straight-through, layer_quant.finetune); --format module keeps
-Cool-chic's format (no steps per layer, Cool-chic's own writer and decoder).
+networks at those steps first (straight-through, layer_quant.finetune; --select group keeps the
+best point of the fine-tune per group, E0066); --format module keeps Cool-chic's format (no steps
+per layer, Cool-chic's own writer and decoder).
 
 Writes outputs/<exp_id>/<name>/<stem>/lmbda-<x>/{bitstream.cool, result.json} (a rerun skips the
 states with a result) and states.csv, and logs the table to wandb.
@@ -46,6 +47,7 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--shifts", nargs="+", type=int, default=[0], help="see the docstring")
     ap.add_argument("--ft-itr", type=int, default=0, help="quantization-aware fine-tune (E0060)")
     ap.add_argument("--lr", type=float, default=1e-4)
+    ap.add_argument("--select", choices=["joint", "group"], default="joint", help="see finetune")
     ap.add_argument("--rdoq-passes", type=int, default=1)
     return ap.parse_args()
 
@@ -98,7 +100,7 @@ def process_state(args, frame, cs, image: Path, state: Path, out: Path, lmbda: f
     plan = lq.quantize(
         fe, frame, lmbda, args.radius, args.sweeps, args.seed, args.rdoq_passes,
         split=() if args.format == "module" else lq.SPLIT, shifts=args.shifts,
-        ft_itr=args.ft_itr, lr=args.lr,
+        ft_itr=args.ft_itr, lr=args.lr, select=args.select,
     )  # fmt: skip
     enc_layer = lq.evaluate(fe, frame, lmbda, plan)
     t_quant = time.time() - t0
