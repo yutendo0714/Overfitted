@@ -1,0 +1,21 @@
+# E0069: E0051's best training-side method (Cool-chic's own ARM with the L1 rate proxy, c = 64,
+# exact network rate) at the other four lambdas of the dev images (E0051 ran lambda 2e-2 only).
+# The L1 term lambda * c / N * sum|p| is in the units of the rate term, so the same c should fit
+# every lambda (E0050: the delta ARM + L1 adapted its sparsity to the rate). Then
+# requant_layer.py (E0061's settings) on each state. HOP reference: E0001 at the same lambdas
+# (one run), with E0061's requantized HOP. (docs/experiments/E0069_arm-l1-lambda.md)
+exp_id: E0069
+image_set: kodak
+images: [kodim23, kodim03, kodim01, kodim08, kodim13, kodim19]  # E0049's order
+lmbdas: [0.004, 0.001, 0.0004, 0.0001]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+order: lambda-major
+variants:
+  - name: own-l1-64
+    delta_arm: {path: null, l1_bits: 64}
+    delta_codec: {exact_rate: true}
