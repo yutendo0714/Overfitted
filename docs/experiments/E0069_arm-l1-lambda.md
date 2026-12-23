@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0069](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0069) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `927028b` (branch `phase/P01-dd-headroom`) |
 | 設定 | [`configs/coolchic/E0069_arm-l1-lambda.yaml`](../../configs/coolchic/E0069_arm-l1-lambda.yaml) |
 | コマンド | `scripts/tmux/run.sh E0069-encode python scripts/coolchic/encode_batch.py configs/coolchic/E0069_arm-l1-lambda.yaml`、終わったら `requant_layer.py E0069 --name own-l1-64 --runs outputs/E0069/kodak --variant own-l1-64 --images (開発用 6 枚) --lmbdas 0.004 0.001 0.0004 0.0001 --format layer --shifts 0 1 --ft-itr 300` (E0061 と同じ設定) |
 | 出力 | `outputs/E0069/` |
