@@ -18,6 +18,11 @@ and the parts: PSNR, latent / network / ARM + IFCE bpp.
 --also EXP:VARIANT adds another experiment's runs as rows (labelled EXP:VARIANT). --hop names the
 HOP samples (E0001, or EXP:VARIANT) whose mean J gives dJ_hop_pct (default: --base alone), as one
 from-scratch encode varies by about 1% (E0045).
+
+--true-nn replaces Cool-chic's estimate of the network rate by the bits its bitstream would spend
+(overfitted.coolchic.nn_rate: the estimate counts nothing for a zero parameter, the code one bit
+or more; this matters for sparse networks such as E0048's L1 difference). A run whose ARM + IFCE
+rate is 0 (a frozen shared ARM, not sent) has only its synthesis and upsampling counted.
 """
 
 import argparse
@@ -35,6 +40,9 @@ ARM_COLS = [
 ]
 
 
+TRUE_NN = False  # --true-nn
+
+
 def read_state(wd: Path) -> dict | None:
     tsv = wd / "0000-results_encoder.tsv"
     if not tsv.is_file():
@@ -42,13 +50,25 @@ def read_state(wd: Path) -> dict | None:
     r = pd.read_csv(tsv, sep=r"\s+").iloc[0]
     lmbda = float(r["lmbda"])
     arm = float(sum(r[c] for c in ARM_COLS))
+    nn = float(r["nn_bpp"])
+    J = float(r["loss"]) / 1000
+    if TRUE_NN:
+        from overfitted.coolchic.nn_rate import true_nn_bits
+
+        n_pixels = float(r["n_pixels"])
+        sent = ("upsampling", "synthesis") + (("arm", "ifce") if arm > 0 else ())
+        bits = true_nn_bits(wd, modules=sent)
+        true_nn = bits["total"] / n_pixels
+        true_arm = (bits.get("arm", 0) + bits.get("ifce", 0)) / n_pixels
+        J += lmbda * (true_nn - nn)
+        nn, arm = true_nn, (true_arm if arm > 0 else 0.0)
     return {
-        "J": float(r["loss"]) / 1000,
-        "J_free": float(r["loss"]) / 1000 - lmbda * arm,
+        "J": J,
+        "J_free": J - lmbda * arm,
         "psnr": float(r["psnr_db"]),
-        "rate_bpp": float(r["rate_bpp"]),
+        "rate_bpp": float(r["latent_bpp"]) + nn,
         "latent_bpp": float(r["latent_bpp"]),
-        "nn_bpp": float(r["nn_bpp"]),
+        "nn_bpp": nn,
         "arm_bpp": arm,
     }
 
@@ -70,7 +90,12 @@ def main() -> None:
     ap.add_argument("--base", default="E0001")
     ap.add_argument("--also", nargs="*", default=[], help="EXP:VARIANT runs to add as rows")
     ap.add_argument("--hop", nargs="*", default=None, help="HOP samples for dJ_hop_pct")
+    ap.add_argument("--true-nn", action="store_true", help="the bitstream's network bits")
     a = ap.parse_args()
+    global TRUE_NN
+    TRUE_NN = a.true_nn
+    if a.true_nn:
+        print("network rate: the bits of Cool-chic's exp-Golomb code (--true-nn)")
     hops = a.hop if a.hop else [a.base]
     tag = f"lmbda-{a.lmbda:g}"
     rows = []
