@@ -12,9 +12,15 @@ the integers from bitstream.cool and, per state and per (module, kind), compares
     kt    sequential adaptive coding with the Krichevsky-Trofimov estimator over [min, max]
           (+ 16 bits to send the range): achievable without any side information
     lap   a zero-mean discretised Laplace with the best scale of a 64-value grid (+ 6 bits)
+    zf    a zero flag per integer with an adaptive binary (KT) model, then the sign and |x| - 1
+          with the exp-Golomb code of the best order (+ 4 bits): for sparse integers (E0048's L1)
 The integers stay the ones Cool-chic chose for exp-Golomb (quantization steps and RDOQ): a coder
 change alone. A better code would also move the RD choice of the steps, not measured here.
 Writes outputs/<exp_id>/<name>/{modules,states}.csv and logs them to wandb.
+
+Encodes made through cc_encode_dd.py write no bitstream.cool: --from-state reads the integers
+round(param / q) from 0000-frame_encoder.pt instead (for a delta ARM, the sent differences), and
+the file size is then latent_bpp * pixels + the exp-Golomb bits (no header).
 """
 
 import argparse
@@ -55,6 +61,19 @@ def kt_bits(x: np.ndarray) -> float:
     ln = math.lgamma(n + a / 2) - math.lgamma(a / 2)
     ln -= sum(math.lgamma(ci + 0.5) - math.lgamma(0.5) for ci in c)
     return ln / math.log(2) + 16.0
+
+
+def zero_flag_bits(x: np.ndarray) -> float:
+    """Adaptive binary zero flags (KT) + sign and exp-Golomb of |x| - 1 for the nonzero ones."""
+    n, nz = len(x), int((x != 0).sum())
+    # KT over two symbols: P = G(nz + 1/2) G(n - nz + 1/2) / (pi G(n + 1))
+    ln_p = math.lgamma(nz + 0.5) + math.lgamma(n - nz + 0.5) - math.log(math.pi)
+    flags = -(ln_p - math.lgamma(n + 1)) / math.log(2)
+    m = np.abs(x[x != 0]) - 1
+    mags = 0.0
+    if nz:
+        mags = min(float((2 * np.floor(np.log2(m + (1 << k))) + 1 - k).sum()) for k in range(13))
+    return flags + nz + mags + 4.0
 
 
 def laplace_bits(x: np.ndarray) -> float:
@@ -118,20 +137,64 @@ def decode_integers(workdir: Path) -> tuple[list[dict], int, int]:
     return blocks, 8 * len(raw), 8 * n_nn
 
 
+def state_integers(workdir: Path) -> tuple[list[dict], float]:
+    """Integers per (module, kind) from 0000-frame_encoder.pt, as the bitstream would gather them,
+    with the latent bits of results_encoder.tsv (for encodes without bitstream.cool)."""
+    import torch
+    from coolchic.component.frame import load_frame_encoder
+
+    fe = load_frame_encoder(str(workdir / "0000-frame_encoder.pt"))
+    cc = fe.coolchic_enc["residue"]
+    blocks = []
+    for module in cc.modules_to_send:
+        for kind in ("weight", "bias"):
+            q = cc.nn_q_step.get_value(module, kind)
+            k = cc.nn_expgol_cnt.get_value(module, kind)
+            ps = list(getattr(cc, module).get_param(which=kind).values())
+            if not ps or q is None or k is None:
+                continue
+            x = torch.cat([v.detach().double().flatten().cpu() for v in ps]) / float(q)
+            blocks.append(
+                {
+                    "module": module,
+                    "kind": kind,
+                    "n": x.numel(),
+                    "eg_order": int(k),
+                    "q_step": float(q),
+                    "x": x.round().to(torch.int64).numpy(),
+                }
+            )
+    res = pd.read_csv(workdir / "0000-results_encoder.tsv", sep=r"\s+")
+    return blocks, float(res.latent_bpp.iloc[0] * res.n_pixels.iloc[0])
+
+
+def describe(wd: Path) -> dict:
+    """outputs/<exp>/<set>/<stem>/lmbda-x or outputs/<exp>/<set>/<stem>/<variant>/rep<r>/lmbda-x."""
+    lm = float(wd.name.split("-", 1)[1])
+    if wd.parts[-2].startswith("rep"):
+        return {"set": wd.parts[-5], "stem": wd.parts[-4], "variant": wd.parts[-3], "lmbda": lm}
+    return {"set": wd.parts[-3], "stem": wd.parts[-2], "variant": "", "lmbda": lm}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("exp_id")
     ap.add_argument("states", nargs="+")
     ap.add_argument("--name", default="kodak")
+    ap.add_argument("--from-state", action="store_true", help="integers from 0000-frame_encoder.pt")
     args = ap.parse_args()
     import_coolchic()
     paths = sorted({p for g in args.states for p in glob.glob(g)})
-    paths = [Path(p) for p in paths if (Path(p) / "bitstream.cool").exists()]
+    need = "0000-frame_encoder.pt" if args.from_state else "bitstream.cool"
+    paths = [Path(p) for p in paths if (Path(p) / need).exists()]
     run = start_run(args.exp_id, args.name, vars(args), job_type="analysis", tags=["nn-rate"])
     mod_rows, state_rows = [], []
     for wd in paths:
-        meta = {"set": wd.parts[-3], "stem": wd.parts[-2], "lmbda": float(wd.name.split("-", 1)[1])}
-        blocks, file_bits, nn_bits = decode_integers(wd)
+        meta = describe(wd)
+        if args.from_state:
+            blocks, latent_bits = state_integers(wd)
+        else:
+            blocks, file_bits, nn_bits = decode_integers(wd)
         eg_total, rows = 0.0, []
         for b in blocks:
             x = b.pop("x")
@@ -142,15 +205,20 @@ def main() -> None:
             row["h0"] = h0_bits(x)
             row["kt"] = kt_bits(x)
             row["lap"] = laplace_bits(x)
+            row["zf"] = zero_flag_bits(x)
             row["zero_frac"] = float((x == 0).mean())
             row["max_abs"] = int(np.abs(x).max())
             eg_total += row["eg"]
             rows.append(row)
         mod_rows += rows
-        # the bitstream pads the exp-Golomb message to whole bytes
-        assert 0 <= nn_bits - eg_total < 8, (wd, nn_bits, eg_total)
+        if args.from_state:
+            nn_bits = eg_total
+            file_bits = latent_bits + eg_total
+        else:
+            # the bitstream pads the exp-Golomb message to whole bytes
+            assert 0 <= nn_bits - eg_total < 8, (wd, nn_bits, eg_total)
         st = pd.DataFrame(rows)
-        best = st[["kt", "lap"]].min(axis=1).sum()
+        best = st[["kt", "lap", "zf"]].min(axis=1).sum()
         state_rows.append(
             {
                 **meta,
@@ -161,6 +229,8 @@ def main() -> None:
                 "h0": st.h0.sum(),
                 "kt": st.kt.sum(),
                 "lap": st.lap.sum(),
+                "zf": st.zf.sum(),
+                "zero_frac": float((st.zero_frac * st.n).sum() / st.n.sum()),
                 "best": best,
                 "save_nn_pct": 100 * (eg_total - best) / eg_total,
                 "save_file_pct": 100 * (eg_total - best) / file_bits,
@@ -169,7 +239,8 @@ def main() -> None:
         )
         s = state_rows[-1]
         print(
-            f"{meta['stem']:>10} {wd.name:>13} nn {s['nn_share']:6.1%} of the file | "
+            f"{meta['stem']:>10} {meta['variant']:>14} {wd.name:>13} "
+            f"nn {s['nn_share']:6.1%} of the file, {s['zero_frac']:5.1%} zeros | "
             f"best adaptive saves {s['save_nn_pct']:5.1f}% of the NN bits = "
             f"{s['save_file_pct']:5.2f}% of the file (h0 bound {s['save_h0_file_pct']:5.2f}%)",
             flush=True,
@@ -177,17 +248,20 @@ def main() -> None:
     mdf, sdf = pd.DataFrame(mod_rows), pd.DataFrame(state_rows)
     mdf.to_csv(run.out_dir / "modules.csv", index=False)
     sdf.to_csv(run.out_dir / "states.csv", index=False)
-    by_l = sdf.groupby("lmbda")[["nn_share", "save_nn_pct", "save_file_pct", "save_h0_file_pct"]]
+    cols = ["nn_share", "zero_frac", "save_nn_pct", "save_file_pct", "save_h0_file_pct"]
+    by_l = sdf.groupby(["variant", "lmbda"])[cols]
     print(by_l.mean().round(4), flush=True)
-    m = mdf.groupby(["lmbda", "module", "kind"])[["n", "eg", "h0", "kt", "lap"]].sum()
+    m = mdf.groupby(["variant", "lmbda", "module", "kind"])[["n", "eg", "h0", "kt", "lap", "zf"]]
+    m = m.sum()
     m["kt_vs_eg_pct"] = 100 * (m.kt / m.eg - 1)
     m["lap_vs_eg_pct"] = 100 * (m.lap / m.eg - 1)
+    m["zf_vs_eg_pct"] = 100 * (m.zf / m.eg - 1)
     print(m.round(1).to_string(), flush=True)
     run.wandb_run.log({"modules": wandb.Table(dataframe=mdf), "states": wandb.Table(dataframe=sdf)})
     run.finish(
         {
-            f"lmbda_{lm:g}/{c}": float(v)
-            for lm, row in by_l.mean().iterrows()
+            f"{var or 'base'}/lmbda_{lm:g}/{c}": float(v)
+            for (var, lm), row in by_l.mean().iterrows()
             for c, v in row.items()
         }
     )
