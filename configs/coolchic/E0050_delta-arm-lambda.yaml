@@ -1,0 +1,22 @@
+# E0050: does E0048's delta ARM (a difference from E0044's shared ARM, with the L1 rate proxy
+# lambda * c / n_pixels * sum |delta|) adapt to the rate by itself? At lambda 2e-2 it matched a
+# smaller per-image ARM (kodim23: -4.8% vs -5.0%, both against HOP). At higher rates the small ARM
+# should lack capacity, while the L1 term (in the same units as the latent rate, so the same c at
+# every lambda) should let the difference grow where it pays. Against HOP (E0001 + a repeat here)
+# and HOP with lop's ARM. Encoder side only (--nobitstream), network bits counted as the bitstream
+# spends them (encode_table.py --true-nn). (docs/experiments/E0050_delta-arm-lambda.md)
+exp_id: E0050
+image_set: kodak
+images: [kodim23, kodim01, kodim03, kodim13]
+lmbdas: [0.004, 0.001]
+order: lambda-major  # every image at 4e-3 first
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: [--nobitstream]
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: delta-l1-64, delta_arm: {path: outputs/E0044/fixed-latent/hop.pt, l1_bits: 64}}
+  - {name: arm-lop, extra_args: ["--nobitstream", "--arm_residue=6,2/stabiliser", "--output_feature_ifce_residue=2"]}
+  - {name: hop}
