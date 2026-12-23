@@ -363,6 +363,9 @@ def main() -> None:
                 out.write_text(json.dumps(res, indent=1))
             for name, r in res["rows"].items():
                 keep = {k: v for k, v in r.items() if k not in ("trace", "steps")}
+                for k in ("best_itr", "joint_best_itr"):  # ftg: "E<i>/S<j>"; one type per column
+                    if k in keep:
+                        keep[k] = str(keep[k])
                 recs.append({"stem": stem, "lmbda": lmbda, "row": name, **keep})
     df = pd.DataFrame(recs)
     df.to_csv(run.out_dir / "states.csv", index=False)
