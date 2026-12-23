@@ -401,10 +401,18 @@ def store(plan: Plan) -> None:
 
 
 def quantize(
-    frame_encoder, frame, lmbda: float, radius: int = 4, sweeps: int = 2, seed: int = 0
+    frame_encoder,
+    frame,
+    lmbda: float,
+    radius: int = 4,
+    sweeps: int = 2,
+    seed: int = 0,
+    rdoq_passes: int = 1,
 ) -> Plan:
     """Instead of quantize_model + rdoq_model, on a frame encoder with full-precision networks:
-    Cool-chic's module search, layer steps by coordinate descent, RDOQ with those steps."""
+    Cool-chic's module search, layer steps by coordinate descent, RDOQ with those steps
+    (rdoq_passes times, seeds seed, seed + 1, ...: a second pass gave a further -0.19% of J on
+    kodim23 at lmbda 2e-2, a third -0.06%; Cool-chic runs one)."""
     from coolchic.nnquant.quantizemodel import quantize_model
 
     cc = frame_encoder.coolchic_enc["residue"]
@@ -413,7 +421,8 @@ def quantize(
     plan = Plan(cc, fp)
     plan.from_module_search()
     search(frame_encoder, frame, lmbda, plan, radius, sweeps)
-    rdoq(frame_encoder, frame, lmbda, plan, seed)
+    for i in range(rdoq_passes):
+        rdoq(frame_encoder, frame, lmbda, plan, seed + i)
     plan.check_grid()
     store(plan)
     return plan
