@@ -1,0 +1,24 @@
+# E0054: quantization-aware training of the sent networks (src/overfitted/coolchic/nn_qat_patch.py):
+# uniform noise U(-q/2, q/2) on the weights and biases of the ARM, the IFCE and the trainable
+# synthesis layers in every training forward, q = HOP's median step at the encode's lambda (E0016)
+# times 2^shift. Most of the network bits are the precision term of the exp-Golomb code (E0053),
+# which only a coarser step removes, and the post-training q-step search does not take a coarser
+# step for networks trained in full precision. The search, RDOQ and the bitstream are unchanged.
+# shift 0, 1, 2, and shift 1 with E0052's L1 on the ARM and the synthesis (c = 16). Exact network
+# rate (as E0051). Decoded side, against HOP (E0001, E0049) and E0051's hop-exact.
+# (docs/experiments/E0054_nn-qat.md)
+exp_id: E0054
+image_set: kodak
+images: [kodim23, kodim03, kodim01, kodim08, kodim13, kodim19]  # E0049's order
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: qat-s1, qat: {shift: 1}}
+  - {name: qat-s0, qat: {shift: 0}}
+  - {name: qat-s2, qat: {shift: 2}}
+  - {name: qat-s1-l1-16, qat: {shift: 1}, syn_l1: {bits: 16}, delta_arm: {path: null, l1_bits: 16}}
