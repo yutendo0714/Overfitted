@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0048](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0048) |
-| コード | commit `644c6fa` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/delta_arm_patch.py` |
+| コード | commit `714d8d3` (L1 を直したもの。最初の投入は `644c6fa`) (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/delta_arm_patch.py` |
 | 設定 | [`configs/coolchic/E0048_delta-arm.yaml`](../../configs/coolchic/E0048_delta-arm.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0048_delta-arm.yaml` (tmux の `E0048-delta-arm`)。集計は `python scripts/arm/encode_table.py --exp E0048 --lmbda 0.02` |
 | 出力 | `outputs/E0048/kodak/<画像>/<変種>/rep0/lmbda-<λ>/` (ビットストリームなし)、`outputs/E0048/results.csv` |
@@ -61,6 +61,12 @@
   - c: 差分は 16・64・256、自分の ARM は 4・16。
     - 差分の c=64 の試し (kodim23、3,000 回) では、ARM の差分の 89% が 0 になった (バイアスは全部 0)。ARM・IFCE のビットは 6,238 → 1,438 (本当のビット数、HOP は 7,452)。
       潜在は 0.0359 → 0.0446 bpp に増えたが、PSNR は 30.48 → 30.68 dB。本当のビット数での J は、L1 なしの差分より −4.8%。
+    - **ただし、この試しと最初の投入 (09:33〜10:13) の L1 は誤っていた。** 最初の実装は、勾配のフックを forward の中で「まだなければ」登録していた。
+      Cool-chic は本番の段で frame encoder を torch.compile (reduce-overhead、fullgraph) するので、登録が呼び出しのたびに再生され、フックが積み上がった。
+      L1 の項は warm-up (コンパイルなし) では正しく c=64 だったが、段 0 からは反復ごとに 1 倍ずつ増え、終わりには約 2,600 倍になっていた。逆伝播も反復ごとに遅くなった (100 回あたり 16 秒 → 139 秒)。
+      上の数字は「c=64 から反復回数に比例して強くなる L1」の結果で、c=64 の値ではない (強い L1 でも J が下がるという参考にはなる)。
+    - 直した実装 (commit `714d8d3`): 重みとバイアスを、forward は恒等、backward で μ·sign(p) を足す autograd 関数に通す。コンパイルした層で 4 回くり返して、勾配に 1 回分だけ入ることを確かめた。
+      走っていた 2 本 (kodim23 の delta-l1-64・own-l1-16) は止めて消し、E0048 を最初から流し直した。L1 のない delta-shared・init-shared は影響を受けない (まだ始まっていなかった)。
     - 自分の ARM に c=64 を掛けた試し (kodim23、3,000 回) は、学習の途中で崩れた (1,350 回で潜在 0.234 bpp、PSNR 27.17。差分の c=64 は 0.062 bpp、30.46)。
     - Cool-chic の ARM は、重みとバイアスがすべて 0 だと、スケール e^-4 = 0.018 の最も鋭い分布になる (E0045 で最悪だった初期化の ARM と同じ)。絶対値を 0 に引く L1 は、ARM をそこへ引く。
     - Adam 型の更新は勾配を正規化するので、損失の勾配が μ より小さいパラメータは、μ の大きさによらず毎回ほぼ lr ずつ 0 へ動く。学習の初めの ARM は勾配が小さく、そのまま潰れる。
