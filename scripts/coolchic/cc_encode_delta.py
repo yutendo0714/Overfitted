@@ -1,0 +1,72 @@
+#!/usr/bin/env python
+"""cc_encode_dd.py with a decodable delta ARM and the exact network rate (E0051).
+
+    cd third_party/Cool-Chic && python /path/to/cc_encode_delta.py \\
+        --delta-codec '{"exact_rate": true}' \\
+        --dd '{}' --delta-arm '{"path": "outputs/E0044/fixed-latent/hop.pt", "l1_bits": 64}' \\
+        <usual cc_encode.py arguments, with the bitstream>
+
+The rest of the arguments go to cc_encode_dd.py. Right after it enables delta_arm_patch, the
+quantization and the bitstream are patched to send the ARM + IFCE as integers relative to the
+shared ARM on the sent q-step grid (src/overfitted/coolchic/delta_codec.py): the bitstream
+decodes with scripts/coolchic/cc_decode_delta.py and the same shared ARM. exact_rate (default
+true): the network rate in the q-step search, RDOQ and the results is the bitstream's code length.
+Without --delta-arm (or with init_only) only the exact rate is installed: the control.
+The settings are written to <workdir>/delta_codec.json.
+"""
+
+import json
+import runpy
+import sys
+from pathlib import Path
+
+from overfitted.coolchic import import_coolchic
+
+DD_ENTRY = Path(__file__).with_name("cc_encode_dd.py")
+
+
+def main() -> None:
+    argv = sys.argv[1:]
+    codec = {}
+    if "--delta-codec" in argv:
+        i = argv.index("--delta-codec")
+        codec = json.loads(argv[i + 1])
+        argv = argv[:i] + argv[i + 2 :]
+    unknown = set(codec) - {"exact_rate"}
+    if unknown:
+        raise ValueError(f"unknown --delta-codec keys {sorted(unknown)}")
+    exact = bool(codec.get("exact_rate", True))
+
+    import_coolchic()
+    from overfitted.coolchic import delta_arm_patch, delta_codec
+
+    delta = None
+    if "--delta-arm" in argv:
+        delta = json.loads(argv[argv.index("--delta-arm") + 1])
+    if delta and delta.get("path") is not None and not delta.get("init_only"):
+        enable = delta_arm_patch.enable
+
+        def enable_then_codec(path, *args, **kwargs):
+            enable(path, *args, **kwargs)
+            delta_codec.install(path, exact_rate=exact)
+            print(f"[cc_encode_delta] decodable delta ARM ({path}), exact rate {exact}", flush=True)
+
+        delta_arm_patch.enable = enable_then_codec
+    else:
+        delta_codec.install(None, exact_rate=exact)
+        print(f"[cc_encode_delta] no shared ARM to code against: exact rate {exact}", flush=True)
+    if "--nobitstream" in argv:
+        print("[cc_encode_delta] warning: --nobitstream, nothing is decoded", flush=True)
+
+    workdir = next((a.split("=", 1)[1] for a in argv if a.startswith("--workdir=")), None)
+    if workdir:
+        Path(workdir).mkdir(parents=True, exist_ok=True)
+        (Path(workdir) / "delta_codec.json").write_text(
+            json.dumps({"exact_rate": exact}, sort_keys=True)
+        )
+    sys.argv = [str(DD_ENTRY), *argv]
+    runpy.run_path(str(DD_ENTRY), run_name="__main__")
+
+
+if __name__ == "__main__":
+    main()

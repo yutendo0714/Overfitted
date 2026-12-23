@@ -25,6 +25,22 @@ def test_expgolomb_bits_match_coolchic_writer(k):
     assert int(ours[n == 0][0]) == k + 1  # Cool-chic's estimate counts k for a zero
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_expgolomb_bits_are_exact_on_every_device(device):
+    """Against integer arithmetic (bit_length), for every value up to 2^13 and on the GPU too:
+    floor(log2(.)) in floating point is off by one at some powers of two on CUDA."""
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("no GPU")
+    n = torch.arange(-9000, 9001)
+    for k in range(9):
+        ref = []
+        for v in n.tolist():
+            x = (-2 * v if v <= 0 else 2 * v - 1) + 2**k - 1
+            ref.append(2 * ((x + 1).bit_length() - 1) + 1 - k)
+        got = expgolomb_bits(n.to(device).float(), k).cpu()
+        assert torch.equal(got, torch.tensor(ref)), k
+
+
 @pytest.mark.skipif(not (STATE / "bitstream.cool").exists(), reason="E0001 state not available")
 def test_true_nn_bits_match_the_bitstream():
     from overfitted.coolchic.state import _read_bitstream

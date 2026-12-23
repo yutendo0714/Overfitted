@@ -50,7 +50,8 @@ def variants(cfg) -> list[dict]:
     config's), e.g. another decoder configuration or a larger ARM (E0033), and a frozen shared
     ARM that is not sent (shared_arm: a scripts/arm/shared_arm.py model, E0045; {image} and
     {lmbda} in its path are filled per job), switched to after a training phase (arm_switch,
-    E0047), or an ARM sent as a difference from a shared one (delta_arm, E0048)."""
+    E0047), or an ARM sent as a difference from a shared one (delta_arm, E0048), decodable and
+    with the exact network rate (delta_codec, E0051; {} for the defaults)."""
     default_reps = int(cfg.get("repeats") or 1)
     base = {"dec_cfg": cfg.dec_cfg, "extra_args": list(cfg.get("extra_args") or [])}
     if not cfg.get("variants"):
@@ -62,6 +63,7 @@ def variants(cfg) -> list[dict]:
                 "shared_arm": None,
                 "arm_switch": None,
                 "delta_arm": None,
+                "delta_codec": None,
                 **base,
             }
         ]
@@ -84,6 +86,11 @@ def variants(cfg) -> list[dict]:
                 "delta_arm": (
                     OmegaConf.to_container(v.delta_arm, resolve=True)
                     if v.get("delta_arm")
+                    else None
+                ),
+                "delta_codec": (
+                    OmegaConf.to_container(v.delta_codec, resolve=True)
+                    if v.get("delta_codec") is not None
                     else None
                 ),
             }
@@ -133,6 +140,7 @@ def build_jobs(cfg) -> list[EncodeJob]:
                             shared_arm=shared_arm_path(v["shared_arm"], stem, lmbda),
                             arm_switch=v["arm_switch"],
                             delta_arm=v["delta_arm"],
+                            delta_codec=v["delta_codec"],
                         )
                     )
     if cfg.get("order", "image-major") == "lambda-major":

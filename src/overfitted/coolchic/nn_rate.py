@@ -26,8 +26,10 @@ def expgolomb_bits(n: torch.Tensor, k: int) -> torch.Tensor:
     as the least significant bit: 0, 1, -1, 2, -2, ... -> 0, 1, 2, 3, 4, ...)."""
     n = n.round().to(torch.int64)
     x = torch.where(n <= 0, -2 * n, 2 * n - 1) + (2**k - 1)
-    lead = torch.floor(torch.log2((x + 1).double())).to(torch.int64)
-    return 2 * lead + 1 - k
+    # floor(log2(x + 1)) from the binary exponent: exact on every device (CUDA's log2 gives
+    # 2.9999999999999996 for 8, which floor turns into 2: two bits short, E0051)
+    _, e = torch.frexp((x + 1).double())
+    return 2 * (e.to(torch.int64) - 1) + 1 - k
 
 
 def true_nn_bits(

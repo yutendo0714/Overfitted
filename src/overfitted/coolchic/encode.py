@@ -20,6 +20,7 @@ from ..paths import PROJECT_ROOT
 from . import COOLCHIC_ROOT
 
 DD_ENTRY = PROJECT_ROOT / "scripts" / "coolchic" / "cc_encode_dd.py"
+DELTA_ENTRY = PROJECT_ROOT / "scripts" / "coolchic" / "cc_encode_delta.py"
 
 FRAME_PREFIX = "0000-"  # single intra frame: display order 0
 
@@ -36,6 +37,7 @@ class EncodeJob:
     shared_arm: str | None = None  # frozen shared ARM, not sent (coolchic.shared_arm_patch)
     arm_switch: dict | None = None  # switch to it after a training phase (E0047)
     delta_arm: dict | None = None  # ARM sent as a difference from a shared one (E0048)
+    delta_codec: dict | None = None  # ... decodable, and the exact network rate (E0051)
 
     @property
     def bitstream(self) -> Path:
@@ -61,7 +63,12 @@ class EncodeJob:
         return (self.workdir / f"{FRAME_PREFIX}results_decoder.tsv").is_file()
 
     def command(self) -> list[str]:
-        plain = self.shared_arm is None and self.arm_switch is None and self.delta_arm is None
+        plain = (
+            self.shared_arm is None
+            and self.arm_switch is None
+            and self.delta_arm is None
+            and self.delta_codec is None
+        )
         if self.dd is None and plain:
             entry = ["cc_encode.py"]
         else:
@@ -72,6 +79,9 @@ class EncodeJob:
                 entry += ["--arm-switch", json.dumps(self.arm_switch, sort_keys=True)]
             if self.delta_arm:
                 entry += ["--delta-arm", json.dumps(self.delta_arm, sort_keys=True)]
+            if self.delta_codec is not None:  # cc_encode_delta.py hands the rest to DD_ENTRY
+                codec = json.dumps(self.delta_codec, sort_keys=True)
+                entry = [str(DELTA_ENTRY), "--delta-codec", codec, *entry[1:]]
         return [
             sys.executable,
             *entry,

@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """What the ARM + IFCE of encoded images send (E0048): per module, the q-step and exp-Golomb count
 Cool-chic chose, the share of nonzero parameters after quantization, and their mean |value|. For a
-delta-ARM encode (delta_arm.json with a path next to the frame encoder) the parameters are the
-difference from the shared ARM; otherwise they are the ARM itself.
+delta-ARM encode (delta_arm.json with a path next to the frame encoder, not init_only) the
+parameters are the difference from the shared ARM; otherwise (init_only: only started from the
+shared ARM) they are the ARM itself.
 
     python scripts/arm/delta_stats.py outputs/E0048/kodak/kodim23/*/rep0/lmbda-0.02 \
         outputs/E0001/kodak/kodim23/lmbda-0.02
@@ -35,7 +36,11 @@ def stats(workdir: Path) -> list[dict]:
             rows.append(
                 {
                     "workdir": str(workdir),
-                    "sent": "difference" if delta.get("path") else "absolute",
+                    "sent": (
+                        "difference"
+                        if delta.get("path") and not delta.get("init_only")
+                        else "absolute"
+                    ),
                     "l1_bits": float(delta.get("l1_bits", 0.0)),
                     "module": module,
                     "kind": kind,

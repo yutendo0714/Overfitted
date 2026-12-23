@@ -1,0 +1,28 @@
+# E0051: E0048's delta ARM (a difference from E0044's shared ARM + the L1 rate proxy, c = 64) made
+# decodable: after training the ARM + IFCE are quantized as their full weights on the sent q-step
+# grid and written as integers relative to the shared ARM (src/overfitted/coolchic/delta_codec.py);
+# the decoder adds the shared integers back (scripts/coolchic/cc_decode_delta.py). The network
+# rate in the q-step search, RDOQ and the results is the bitstream's exact code length. Compared
+# on the decoded side (bitstream bytes, decoded PSNR) with HOP (E0001, E0045, E0049) and HOP with
+# lop's ARM (E0049, same images). Controls: HOP with only the exact rate (the estimator's own
+# effect) and Cool-chic's own ARM with the L1 (c = 16, no shared ARM).
+# (docs/experiments/E0051_delta-arm-bitstream.md)
+exp_id: E0051
+image_set: kodak
+images: [kodim23, kodim03, kodim01, kodim08, kodim13, kodim19]  # E0049's order
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - name: dl1-64
+    delta_arm: {path: outputs/E0044/fixed-latent/hop.pt, l1_bits: 64}
+    delta_codec: {exact_rate: true}
+  - name: hop-exact
+    delta_codec: {exact_rate: true}
+  - name: own-l1-16
+    delta_arm: {path: null, l1_bits: 16}
+    delta_codec: {exact_rate: true}
