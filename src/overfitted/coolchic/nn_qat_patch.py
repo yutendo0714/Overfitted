@@ -15,14 +15,20 @@ the encode's lambda (E0016, interpolated in log lambda) times 2^shift, the proxy
 that step. The search, RDOQ and the bitstream are unchanged: they pick whatever step is best for
 the robust networks. Evaluation (no grad: test(), the q-step search) sees the clean weights.
 
-With mode "ste" the training forwards round the parameters to the step instead (straight-through:
-the forward sees round(p / q) q, the gradient goes to p unchanged), i.e. they fit the grid the
-parameters are sent on rather than the average over all roundings that the noise stands for.
+With mode "ste" the forwards round the parameters to the step instead (straight-through: the
+forward sees round(p / q) q, the gradient goes to p unchanged), i.e. they fit the grid the
+parameters are sent on rather than the average over all roundings that the noise stands for. The
+rounding also applies to the validation forwards of the training phases (no grad), so that
+Cool-chic's per-phase record of the best model compares rounded networks; it is switched off
+before the post-training q-step search.
 
-With start > 0 the noise begins only once the frame encoder has run start * n_itr training
-iterations (Cool-chic's counter, warm-up included; E0054: noise from the first iteration costs
-0.2 dB of fit before any quantization): the networks fit first, then learn to bear the steps. The
-switch is a module flag read by the forwards, so the compiled frame encoder recompiles once.
+With from_phase = p, the noise (or rounding) is off during the warm-up and the main training phases
+before p and on from Cool-chic's main training phase p on (0: right after the warm-up). The switch
+happens at a phase start because Cool-chic keeps the best validated model of each phase and ends
+the phase with it: a switch inside a phase would let a model from before the switch win the
+record (E0054: noise from the first iteration, warm-up included, costs 0.2 dB of fit before any
+quantization). The switch is a module flag read by the forwards, so the compiled frame encoder
+recompiles once.
 
 The forwards replace the ones of delta_arm_patch (ArmLinear: difference from a shared ARM, L1) and
 syn_l1_patch (SynthesisConv2d: L1) with the same computation plus the noise, and mark the classes
@@ -47,7 +53,8 @@ LOG2_STEP = {
 MODULES = tuple(LOG2_STEP)
 
 _CFG: dict | None = None
-_NOISE_ON = True  # False until start * n_itr iterations when enabled with start > 0
+_PHASE = {"from": 0, "next": 0}
+_NOISE_ON = True  # with from_phase: off until that main training phase starts
 _MODE = "noise"  # or "ste": round to the step, straight-through
 
 
@@ -77,16 +84,22 @@ def _noisy(p: torch.Tensor, q: float) -> torch.Tensor:
     return p + (torch.rand_like(p) - 0.5) * q
 
 
+def _transformed(layer) -> tuple[torch.Tensor, torch.Tensor]:
+    """The layer's weight and bias through the L1 (training) and the noise or rounding."""
+    w, b = layer.weight, layer.bias
+    grad = torch.is_grad_enabled()
+    mu = getattr(layer, "l1_mu", 0.0)
+    if mu and grad:
+        w, b = _L1Grad.apply(w, mu), _L1Grad.apply(b, mu)
+    qw = getattr(layer, "qat_q_w", 0.0)
+    if qw and _NOISE_ON and (grad or _MODE == "ste"):
+        w, b = _noisy(w, qw), _noisy(b, layer.qat_q_b)
+    return w, b
+
+
 def lin_forward(self, x):
     """delta_arm_patch's ArmLinear forward (L1, difference from w_s / b_s) + the noise."""
-    w, b = self.weight, self.bias
-    if torch.is_grad_enabled():
-        mu = getattr(self, "l1_mu", 0.0)
-        if mu:
-            w, b = _L1Grad.apply(w, mu), _L1Grad.apply(b, mu)
-        qw = getattr(self, "qat_q_w", 0.0)
-        if qw and _NOISE_ON:
-            w, b = _noisy(w, qw), _noisy(b, self.qat_q_b)
+    w, b = _transformed(self)
     w_s = getattr(self, "w_s", None)  # None: a layer built before the patch
     if w_s is None:
         y = F.linear(x, w, bias=b)
@@ -98,14 +111,7 @@ def lin_forward(self, x):
 def conv_forward(self, x):
     """syn_l1_patch's SynthesisConv2d forward (L1) + the noise."""
     padded_x = F.pad(x, (self.pad, self.pad, self.pad, self.pad), mode="replicate")
-    w, b = self.weight, self.bias
-    if torch.is_grad_enabled():
-        mu = getattr(self, "l1_mu", 0.0)
-        if mu:
-            w, b = _L1Grad.apply(w, mu), _L1Grad.apply(b, mu)
-        qw = getattr(self, "qat_q_w", 0.0)
-        if qw and _NOISE_ON:
-            w, b = _noisy(w, qw), _noisy(b, self.qat_q_b)
+    w, b = _transformed(self)
     y = F.conv2d(padded_x, w, b, groups=self.groups)
     return y + x if self.residual else y
 
@@ -130,40 +136,45 @@ def _set_steps(cc) -> None:
                 m.qat_q_b = q["synthesis"]["bias"] if on else 0.0
 
 
-def _start_noise_after(n_iterations: float) -> None:
-    """Switch the noise on once a frame encoder's iteration counter reaches n_iterations."""
-    from coolchic.component import frame as framemod
+def _switch_by_phase(from_phase: int) -> None:
+    """Noise off in the warm-up and before main phase from_phase, on from it, off for the
+    post-training quantization (video.py's train and quantize_model, by name)."""
+    from coolchic.component import video
 
-    mon = framemod.EncoderMonitor
-    if getattr(mon, "_qat_patched", False):
-        mon._qat_start = n_iterations
+    _PHASE["from"] = from_phase
+    _PHASE["next"] = 0
+    if getattr(video, "_qat_patched", False):
         return
-    increment = mon.increment_iterations
+    train, quantize = video.train, video.quantize_model
 
-    def increment_iterations(self, n: float) -> None:
+    def train_phase(*args, **kwargs):
         global _NOISE_ON
-        increment(self, n)
-        if not _NOISE_ON and self.iterations_counter >= mon._qat_start:
-            _NOISE_ON = True
-            print(f"[nn_qat_patch] noise on at iteration {self.iterations_counter:g}", flush=True)
+        _NOISE_ON = _PHASE["next"] >= _PHASE["from"]
+        print(f"[nn_qat_patch] main phase {_PHASE['next']}: noise {_NOISE_ON}", flush=True)
+        _PHASE["next"] += 1
+        return train(*args, **kwargs)
 
-    mon.increment_iterations = increment_iterations
-    mon._qat_start = n_iterations
-    mon._qat_patched = True
+    def quantize_model(*args, **kwargs):
+        global _NOISE_ON
+        _NOISE_ON = False
+        return quantize(*args, **kwargs)
+
+    video.train = train_phase
+    video.quantize_model = quantize_model
+    video._qat_patched = True
 
 
 def enable(
     lmbda: float,
     shift: float = 0.0,
     modules: tuple[str, ...] = MODULES,
-    start: float = 0.0,
-    n_itr: int | None = None,
     mode: str = "noise",
+    from_phase: int | None = None,
 ) -> dict:
     """Noise at HOP's median step for lmbda times 2^shift on the given modules (of arm, ifce,
-    synthesis), from the first training iteration or, with start in (0, 1), from start * n_itr
-    iterations on; mode "noise" (uniform noise of the step) or "ste" (rounding to it,
-    straight-through). Returns the steps."""
+    synthesis); mode "noise" (uniform noise of the step, training forwards) or "ste" (rounding to
+    it, straight-through, every forward until the quantization); from the first warm-up iteration
+    (from_phase None) or from Cool-chic's main training phase from_phase on. Returns the steps."""
     global _CFG, _NOISE_ON, _MODE
     from coolchic.component.core import arm as armmod
     from coolchic.component.core import coolchic as ccmod
@@ -172,23 +183,22 @@ def enable(
     unknown = set(modules) - set(MODULES)
     if unknown or not modules:
         raise ValueError(f"modules must be a non-empty subset of {MODULES}, got {modules}")
-    if not 0.0 <= start < 1.0:
-        raise ValueError(f"start must be in [0, 1), got {start}")
-    if start > 0 and not n_itr:
-        raise ValueError("start > 0 needs the encode's n_itr")
+    if from_phase is not None and from_phase < 0:
+        raise ValueError(f"from_phase must be >= 0, got {from_phase}")
     if mode not in ("noise", "ste"):
         raise ValueError(f"mode must be noise or ste, got {mode}")
     _CFG = {
         "lmbda": float(lmbda),
         "shift": float(shift),
-        "start": float(start),
         "mode": mode,
+        "from_phase": from_phase,
         "steps": steps(lmbda, shift, modules),
     }
-    _NOISE_ON = start <= 0
     _MODE = mode
-    if start > 0:
-        _start_noise_after(start * n_itr)
+    _NOISE_ON = from_phase is None
+    if from_phase is not None or mode == "ste":
+        # the rounding of "ste" also acts without grad: off before the q-step search
+        _switch_by_phase(-1 if from_phase is None else from_phase)
 
     lin = armmod.ArmLinear
     if not getattr(lin, "_qat_patched", False):

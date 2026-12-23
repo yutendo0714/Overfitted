@@ -14,9 +14,9 @@ true): the network rate in the q-step search, RDOQ and the results is the bitstr
 Without --delta-arm (or with init_only) only the exact rate is installed: the control.
 --syn-l1 '{"bits": 16}' (E0052): the same L1 rate proxy on the synthesis
 (src/overfitted/coolchic/syn_l1_patch.py). --qat '{"shift": 1}' (E0054; optional "modules", a
-subset of ["arm", "ifce", "synthesis"], "start", the share of the --n_itr iterations after
-which the noise begins, and "mode", "noise" or "ste"): uniform noise of HOP's q-step times
-2^shift on the sent networks in training, or rounding to it straight-through
+subset of ["arm", "ifce", "synthesis"], "mode", "noise" or "ste", and "from_phase", the first
+main training phase with the noise, none: from the warm-up on): uniform noise of HOP's q-step
+times 2^shift on the sent networks in training, or rounding to it straight-through
 (src/overfitted/coolchic/nn_qat_patch.py). The settings are written to
 <workdir>/delta_codec.json.
 """
@@ -39,16 +39,6 @@ def _lmbda(argv: list[str]) -> float:
         if a == "--lmbda" and i + 1 < len(argv):
             return float(argv[i + 1])
     return 1e-3
-
-
-def _n_itr(argv: list[str]) -> int | None:
-    """The encode's --n_itr, if given."""
-    for i, a in enumerate(argv):
-        if a.startswith("--n_itr="):
-            return int(a.split("=", 1)[1])
-        if a == "--n_itr" and i + 1 < len(argv):
-            return int(argv[i + 1])
-    return None
 
 
 def main() -> None:
@@ -74,8 +64,8 @@ def main() -> None:
         i = argv.index("--qat")
         qat = json.loads(argv[i + 1])
         argv = argv[:i] + argv[i + 2 :]
-        if "shift" not in qat or set(qat) - {"shift", "modules", "start", "mode"}:
-            raise ValueError(f"--qat takes {{'shift', 'modules', 'start', 'mode'}}, got {qat}")
+        if "shift" not in qat or set(qat) - {"shift", "modules", "mode", "from_phase"}:
+            raise ValueError(f"--qat takes {{'shift', 'modules', 'mode', 'from_phase'}}, got {qat}")
 
     import_coolchic()
     from overfitted.coolchic import delta_arm_patch, delta_codec
@@ -104,10 +94,10 @@ def main() -> None:
         from overfitted.coolchic import nn_qat_patch
 
         kw = {"modules": tuple(qat["modules"])} if "modules" in qat else {}
-        if qat.get("start"):
-            kw.update(start=float(qat["start"]), n_itr=_n_itr(argv))
         if "mode" in qat:
             kw["mode"] = str(qat["mode"])
+        if qat.get("from_phase") is not None:
+            kw["from_phase"] = int(qat["from_phase"])
         q = nn_qat_patch.enable(_lmbda(argv), float(qat["shift"]), **kw)
         print(f"[cc_encode_delta] quantization-aware training: {qat}, steps {q}", flush=True)
     if "--nobitstream" in argv:

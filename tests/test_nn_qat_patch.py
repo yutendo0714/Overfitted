@@ -39,13 +39,13 @@ def restore_patches():
     from overfitted.coolchic import delta_arm_patch, import_coolchic, nn_qat_patch, syn_l1_patch
 
     import_coolchic()
-    from coolchic.component import frame as framemod
+    from coolchic.component import video
     from coolchic.component.core import arm as armmod
     from coolchic.component.core import coolchic as ccmod
     from coolchic.component.core import synthesis as synmod
 
     classes = {
-        framemod.EncoderMonitor: ["increment_iterations", "_qat_patched", "_qat_start"],
+        video: ["train", "quantize_model", "_qat_patched"],
         armmod.ArmLinear: ["__init__", "forward", "_delta_patched", "_qat_patched"],
         synmod.SynthesisConv2d: ["forward", "_syn_l1_patched", "_qat_patched"],
         ccmod.CoolChicEncoder: [
@@ -56,7 +56,7 @@ def restore_patches():
             "_qat_patched",
         ],
     }
-    saved = {c: {n: c.__dict__[n] for n in ns if n in c.__dict__} for c, ns in classes.items()}
+    saved = {c: {n: vars(c)[n] for n in ns if n in vars(c)} for c, ns in classes.items()}
     globs = (nn_qat_patch._CFG, delta_arm_patch._SHARED, syn_l1_patch._CFG)
     noise_on, mode = nn_qat_patch._NOISE_ON, nn_qat_patch._MODE
     yield
@@ -65,7 +65,7 @@ def restore_patches():
         for n in names:
             if n in saved[c]:
                 setattr(c, n, saved[c][n])
-            elif n in c.__dict__:
+            elif n in vars(c):
                 delattr(c, n)
     nn_qat_patch._CFG, delta_arm_patch._SHARED, syn_l1_patch._CFG = globs
 
@@ -205,32 +205,44 @@ def test_compiled_noise_is_fresh_and_gradients_exact(restore_patches):
 
 
 @needs_state
-def test_noise_starts_after_a_share_of_the_iterations(restore_patches):
-    from coolchic.component.frame import EncoderMonitor
+def test_noise_switches_on_at_a_main_phase_and_off_for_quantization(restore_patches):
+    from coolchic.component import video
 
     from overfitted.coolchic import nn_qat_patch
     from overfitted.coolchic.delta_arm_patch import _layers
 
-    with pytest.raises(ValueError):
-        nn_qat_patch.enable(LMBDA, shift=0, start=0.5)  # needs n_itr
-    nn_qat_patch.enable(LMBDA, shift=0, start=0.5, n_itr=10000)
-    assert not nn_qat_patch._NOISE_ON
+    seen = []
+    video.train = lambda **kw: seen.append(("train", nn_qat_patch._NOISE_ON))
+    video.quantize_model = lambda **kw: seen.append(("quantize", nn_qat_patch._NOISE_ON))
+    nn_qat_patch.enable(LMBDA, shift=0, from_phase=1)
+    assert not nn_qat_patch._NOISE_ON  # warm-up
     cc = _encoder()
     lin = _layers(cc)[0][0]
     eye = torch.eye(lin.weight.shape[1])
     with torch.no_grad():
         clean = lin(eye).clone()
-    assert torch.equal(lin(eye).detach(), clean)  # training forward, noise not on yet
-    monitor = EncoderMonitor()
-    monitor.increment_iterations(4999)
-    assert not nn_qat_patch._NOISE_ON
-    monitor.increment_iterations(1)
-    assert nn_qat_patch._NOISE_ON
+    assert torch.equal(lin(eye).detach(), clean)
+    video.train()  # main phase 0
+    assert torch.equal(lin(eye).detach(), clean)
+    video.train()  # main phase 1
     assert not torch.equal(lin(eye).detach(), clean)
     with torch.no_grad():
-        assert torch.equal(lin(eye), clean)
-    nn_qat_patch.enable(LMBDA, shift=0)  # start 0: on from the first iteration
+        assert torch.equal(lin(eye), clean)  # noise: training forwards only
+    video.quantize_model()
+    assert seen == [("train", False), ("train", True), ("quantize", False)]
+    assert torch.equal(lin(eye).detach(), clean)
+
+    seen.clear()
+    nn_qat_patch.enable(LMBDA, shift=2, mode="ste")  # from the warm-up on
+    nn_qat_patch._set_steps(cc)  # 2^-4: the state's ARM weights are on a 2^-5 grid
     assert nn_qat_patch._NOISE_ON
+    with torch.no_grad():
+        assert not torch.equal(lin(eye), clean)  # rounding: validation forwards too
+    video.train()
+    video.quantize_model()
+    assert seen == [("train", True), ("quantize", False)]
+    with torch.no_grad():
+        assert torch.equal(lin(eye), clean)
 
 
 @needs_state
