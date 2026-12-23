@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0049](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0049) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`)。Cool-chic のオプションだけで、コードの変更なし |
+| コード | commit `2811643` (branch `phase/P01-dd-headroom`)。Cool-chic のオプションだけで、コードの変更なし |
 | 設定 | [`configs/coolchic/E0049_nn-size-low-rate.yaml`](../../configs/coolchic/E0049_nn-size-low-rate.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0049_nn-size-low-rate.yaml` (tmux の `E0049-nn-size`)。集計は `python scripts/arm/encode_table.py --exp E0049 --hop E0001 E0049:hop E0045:hop` |
 | 出力 | `outputs/E0049/kodak/<画像>/<変種>/rep0/lmbda-0.02/`、`outputs/E0049/results.csv` |
