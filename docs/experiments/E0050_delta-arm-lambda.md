@@ -5,9 +5,9 @@
 | ID | E0050 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0050](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0050) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/delta_arm_patch.py` (E0048 の L1 を直したもの) |
+| コード | commit `8ffad2e` (branch `phase/P01-dd-headroom`)。`src/overfitted/coolchic/delta_arm_patch.py` (E0048 の L1 を直したもの) |
 | 設定 | [`configs/coolchic/E0050_delta-arm-lambda.yaml`](../../configs/coolchic/E0050_delta-arm-lambda.yaml) |
 | コマンド | `python scripts/coolchic/encode_batch.py configs/coolchic/E0050_delta-arm-lambda.yaml` (tmux の `E0050-delta-lambda`)。集計は `python scripts/arm/encode_table.py --exp E0050 --lmbda <λ> --hop E0001 E0050:hop --true-nn` |
 | 出力 | `outputs/E0050/kodak/<画像>/<変種>/rep0/lmbda-<λ>/` (ビットストリームなし) |
