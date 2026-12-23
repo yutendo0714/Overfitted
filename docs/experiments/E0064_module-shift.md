@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0064](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0064) |
-| コード | commit `-` (branch `phase/P01-dd-headroom`) |
+| コード | commit `529f89b` (branch `phase/P01-dd-headroom`) |
 | 設定 | なし (E0060・E0061 の出力の解析。確認の GPU の実行は下記) |
 | コマンド | 確かめ: `scripts/tmux/run.sh E0064-check-r1 python scripts/coolchic/qat_finetune.py E0064 --name check-r1 --runs outputs/E0001/kodak --layer-plans outputs/E0056/kodak --images kodim23 kodim03 --lmbdas 0.02 --variants layer+0+ft layer+1+ft layer+a0i0u1s1+ft layer+a1i1u0s0+ft` と、そのあと同じものを `--name check-r2` で。解析のスクリプトは結果とともに記す |
 | 出力 | `outputs/E0064/` |
