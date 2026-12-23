@@ -424,20 +424,26 @@ def main() -> None:
     cfg = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
     run = start_run(args.exp_id, args.name, cfg, job_type="analysis", tags=["nn-rate"])
     flat = []
-    for stem in args.images:
-        cs = CodingStructure(n_frames=1, intra_pos=[0], p_pos=[], seq_name=stem, frame_offset=0)
-        frame = cs.get_frame_from_coding_order(0)
-        frame.set_frame_data(load_frame_data_from_file(str(paths[stem]), 0))
-        frame.set_refs_data([])
-        frame = frame_to_device(frame, device)
-        for lmbda in args.lmbdas:
+    frames = {}
+
+    def frame_of(stem: str):
+        if stem not in frames:
+            cs = CodingStructure(n_frames=1, intra_pos=[0], p_pos=[], seq_name=stem, frame_offset=0)
+            frame = cs.get_frame_from_coding_order(0)
+            frame.set_frame_data(load_frame_data_from_file(str(paths[stem]), 0))
+            frame.set_refs_data([])
+            frames[stem] = frame_to_device(frame, device)
+        return frames[stem]
+
+    for lmbda in args.lmbdas:  # lambda first: the low rates (first given) come out early
+        for stem in args.images:
             state = args.runs / stem / f"lmbda-{lmbda:g}"
             out_json = run.out_dir / stem / f"lmbda-{lmbda:g}.json"
             if out_json.exists():
                 res = json.loads(out_json.read_text())
             else:
                 print(f"{stem} lmbda={lmbda:g}", flush=True)
-                res = process_state(args, frame, state, lmbda)
+                res = process_state(args, frame_of(stem), state, lmbda)
                 out_json.parent.mkdir(parents=True, exist_ok=True)
                 out_json.write_text(json.dumps(res, indent=1))
             for variant, r in res["rows"].items():
