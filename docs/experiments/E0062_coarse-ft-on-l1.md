@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0062](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0062) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `bee078e` (branch `phase/P01-dd-headroom`) |
 | 設定 | コマンドの引数 (下記) |
 | コマンド | `scripts/tmux/after.sh E0060-qat-ft-a -- E0062-coarse-ft-l1 python scripts/coolchic/requant_layer.py E0062 --name own-l1-64 --runs outputs/E0051/kodak --variant own-l1-64 --images kodim23 kodim03 kodim01 kodim08 kodim13 kodim19 --lmbdas 0.02 --format layer --shifts 0 1 --ft-itr 300` |
 | 出力 | `outputs/E0062/` |

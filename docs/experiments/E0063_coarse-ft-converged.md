@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0063](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0063) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `bee078e` (branch `phase/P01-dd-headroom`) |
 | 設定 | コマンドの引数 (下記) |
 | コマンド | `scripts/tmux/after.sh E0060-qat-ft-b -- E0063-coarse-ft-100k python scripts/coolchic/requant_layer.py E0063 --name hop-100k --runs outputs/E0040/kodak --variant hop --images kodim23 kodim03 kodim01 kodim08 kodim13 kodim19 --lmbdas 0.001 --format layer --shifts 0 1 --ft-itr 300` |
 | 出力 | `outputs/E0063/` |
