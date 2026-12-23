@@ -85,6 +85,7 @@ Phase 0 (再現) と Phase 1 (固定潜在・学習なしの余地調査) を行
 | [E0061](../experiments/E0061_coarse-ft-bitstream.md) | 粗い刻み + STE の fine-tune を復号できるビットストリームで (層ごとの形式と Cool-chic の形式、段数 0・+1 を試して良いほうを書く。開発用 6 枚 × λ 5 点) | 実行中 |
 | [E0062](../experiments/E0062_coarse-ft-on-l1.md) | 粗い刻み + STE の fine-tune を L1 (自分の ARM、c=64) の状態に重ねる (λ=2e-2、開発用 6 枚、復号側) | 待ち (E0060 のあと) |
 | [E0063](../experiments/E0063_coarse-ft-converged.md) | 粗い刻み + STE の fine-tune を 10 万回の状態に (E0040 の HOP、λ=1e-3、開発用 6 枚、復号側) | 待ち (E0060 のあと) |
+| [E0064](../experiments/E0064_module-shift.md) | 刻みのずらしを群ごとに (エントロピーモデルと合成器): 潜在を固定した fine-tune では J が群の和に分かれることを使い、E0060・E0061 の試行から選ぶ。分かれることと fine-tune のばらつきを小さい GPU の実行で確かめる | 実行中 |
 
 Gate A が不合格になった後も、fine-tune (E0006) では小さいが確かな利得が出た。
 そこで本フェーズの中で、利得の出どころ (E0015)、画像による違い (E0009・E0010・E0013)、共適応の伸び (E0012) まで調べている。
