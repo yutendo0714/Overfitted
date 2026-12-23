@@ -43,6 +43,7 @@ def load(dirs: list[Path], fmt: str) -> pd.DataFrame:
                     f"{fmt}_psnr": r["layer"]["psnr"],
                     f"{fmt}_bpp": r["layer"]["bpp"],
                     f"{fmt}_shift": r.get("shift"),
+                    f"{fmt}_enc_dJ": r["enc_dJ_pct"],
                 }
             )
     return pd.DataFrame(rows)
@@ -82,6 +83,13 @@ def main() -> None:
     out["worse_best"] = g.dJ_best.apply(lambda s: int((s > 1e-9).sum()))
     print("mean dJ against the source bitstreams [%] (decoded), and the picks")
     print(out.round(3).to_string())
+    per = pd.DataFrame(index=out.index)
+    for fmt in ("module", "layer"):
+        per[f"{fmt}_shift1"] = g[f"{fmt}_shift"].apply(lambda s: int((s == 1).sum()))
+        per[f"{fmt}_better"] = g[f"dJ_{fmt}"].apply(lambda s: int((s < 0).sum()))
+        per[f"{fmt}_dec-enc"] = (df[f"dJ_{fmt}"] - df[f"{fmt}_enc_dJ"]).groupby(df.lmbda).mean()
+    print("\nper format: states with the +1 shift, better than the source, decoded - estimate")
+    print(per.round(3).to_string())
 
     n_l = df.lmbda.nunique()
     rows = []
