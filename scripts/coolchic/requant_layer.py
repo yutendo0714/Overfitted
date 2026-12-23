@@ -29,6 +29,8 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("exp_id")
     ap.add_argument("--runs", type=Path, required=True, help="e.g. outputs/E0001/kodak")
     ap.add_argument("--images", nargs="+", required=True, help="stems under --runs")
+    ap.add_argument("--variant", help="encode_batch variant: <runs>/<stem>/<variant>/rep<r>/")
+    ap.add_argument("--rep", type=int, default=0)
     ap.add_argument("--lmbdas", nargs="+", type=float, required=True)
     ap.add_argument("--dataset", default="kodak", help="for overfitted.data.list_images")
     ap.add_argument("--name", default="kodak", help="run name: outputs/<exp_id>/<name>/")
@@ -150,7 +152,10 @@ def main() -> None:
                 frame.set_frame_data(load_frame_data_from_file(str(paths[stem]), 0))
                 frame.set_refs_data([])
                 frame = frame_to_device(frame, device)
-                state = args.runs / stem / f"lmbda-{lmbda:g}"
+                state = args.runs / stem
+                if args.variant:
+                    state = state / args.variant / f"rep{args.rep}"
+                state = state / f"lmbda-{lmbda:g}"
                 res = process_state(args, frame, cs, paths[stem], state, out, lmbda)
                 (out / "result.json").write_text(json.dumps(res, indent=1))
             rows.append(
