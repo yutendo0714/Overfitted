@@ -15,6 +15,10 @@ the encode's lambda (E0016, interpolated in log lambda) times 2^shift, the proxy
 that step. The search, RDOQ and the bitstream are unchanged: they pick whatever step is best for
 the robust networks. Evaluation (no grad: test(), the q-step search) sees the clean weights.
 
+With mode "ste" the training forwards round the parameters to the step instead (straight-through:
+the forward sees round(p / q) q, the gradient goes to p unchanged), i.e. they fit the grid the
+parameters are sent on rather than the average over all roundings that the noise stands for.
+
 With start > 0 the noise begins only once the frame encoder has run start * n_itr training
 iterations (Cool-chic's counter, warm-up included; E0054: noise from the first iteration costs
 0.2 dB of fit before any quantization): the networks fit first, then learn to bear the steps. The
@@ -44,6 +48,7 @@ MODULES = tuple(LOG2_STEP)
 
 _CFG: dict | None = None
 _NOISE_ON = True  # False until start * n_itr iterations when enabled with start > 0
+_MODE = "noise"  # or "ste": round to the step, straight-through
 
 
 def base_step(module: str, kind: str, lmbda: float) -> float:
@@ -67,6 +72,8 @@ def steps(lmbda: float, shift: float, modules: tuple[str, ...] = MODULES) -> dic
 
 
 def _noisy(p: torch.Tensor, q: float) -> torch.Tensor:
+    if _MODE == "ste":  # with a shared ARM this rounds the difference, not the sum
+        return p + (torch.round(p / q) * q - p).detach()
     return p + (torch.rand_like(p) - 0.5) * q
 
 
@@ -151,11 +158,13 @@ def enable(
     modules: tuple[str, ...] = MODULES,
     start: float = 0.0,
     n_itr: int | None = None,
+    mode: str = "noise",
 ) -> dict:
     """Noise at HOP's median step for lmbda times 2^shift on the given modules (of arm, ifce,
     synthesis), from the first training iteration or, with start in (0, 1), from start * n_itr
-    iterations on. Returns the steps."""
-    global _CFG, _NOISE_ON
+    iterations on; mode "noise" (uniform noise of the step) or "ste" (rounding to it,
+    straight-through). Returns the steps."""
+    global _CFG, _NOISE_ON, _MODE
     from coolchic.component.core import arm as armmod
     from coolchic.component.core import coolchic as ccmod
     from coolchic.component.core import synthesis as synmod
@@ -167,13 +176,17 @@ def enable(
         raise ValueError(f"start must be in [0, 1), got {start}")
     if start > 0 and not n_itr:
         raise ValueError("start > 0 needs the encode's n_itr")
+    if mode not in ("noise", "ste"):
+        raise ValueError(f"mode must be noise or ste, got {mode}")
     _CFG = {
         "lmbda": float(lmbda),
         "shift": float(shift),
         "start": float(start),
+        "mode": mode,
         "steps": steps(lmbda, shift, modules),
     }
     _NOISE_ON = start <= 0
+    _MODE = mode
     if start > 0:
         _start_noise_after(start * n_itr)
 

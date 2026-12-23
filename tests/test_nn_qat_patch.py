@@ -58,9 +58,9 @@ def restore_patches():
     }
     saved = {c: {n: c.__dict__[n] for n in ns if n in c.__dict__} for c, ns in classes.items()}
     globs = (nn_qat_patch._CFG, delta_arm_patch._SHARED, syn_l1_patch._CFG)
-    noise_on = nn_qat_patch._NOISE_ON
+    noise_on, mode = nn_qat_patch._NOISE_ON, nn_qat_patch._MODE
     yield
-    nn_qat_patch._NOISE_ON = noise_on
+    nn_qat_patch._NOISE_ON, nn_qat_patch._MODE = noise_on, mode
     for c, names in classes.items():
         for n in names:
             if n in saved[c]:
@@ -231,3 +231,25 @@ def test_noise_starts_after_a_share_of_the_iterations(restore_patches):
         assert torch.equal(lin(eye), clean)
     nn_qat_patch.enable(LMBDA, shift=0)  # start 0: on from the first iteration
     assert nn_qat_patch._NOISE_ON
+
+
+@needs_state
+def test_ste_rounds_to_the_step_and_passes_the_gradient(restore_patches):
+    from overfitted.coolchic import nn_qat_patch
+    from overfitted.coolchic.delta_arm_patch import _layers
+
+    with pytest.raises(ValueError):
+        nn_qat_patch.enable(LMBDA, shift=1, mode="soft")
+    q = nn_qat_patch.enable(LMBDA, shift=1, mode="ste")
+    cc = _encoder()
+    lin = _layers(cc)[0][0]
+    eye = torch.eye(lin.weight.shape[1])
+    qw, qb = q["arm"]["weight"], q["arm"]["bias"]
+    ref = F.linear(eye, torch.round(lin.weight / qw) * qw, torch.round(lin.bias / qb) * qb)
+    ref = ref + eye if lin.residual else ref
+    assert torch.allclose(lin(eye).detach(), ref.detach(), atol=1e-6)
+    assert torch.equal(lin(eye).detach(), lin(eye).detach())  # deterministic
+    gw, gb = _sum_grads(lin, lin, eye)
+    lin.qat_q_w = lin.qat_q_b = 0.0
+    rw, rb = _sum_grads(lin, lin, eye)
+    assert torch.allclose(gw, rw) and torch.allclose(gb, rb)  # straight through
