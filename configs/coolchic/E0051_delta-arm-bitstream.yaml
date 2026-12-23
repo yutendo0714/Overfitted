@@ -5,7 +5,9 @@
 # rate in the q-step search, RDOQ and the results is the bitstream's exact code length. Compared
 # on the decoded side (bitstream bytes, decoded PSNR) with HOP (E0001, E0045, E0049) and HOP with
 # lop's ARM (E0049, same images). Controls: HOP with only the exact rate (the estimator's own
-# effect) and Cool-chic's own ARM with the L1 (c = 16, no shared ARM).
+# effect) and Cool-chic's own ARM with the L1 (no shared ARM) at c = 16 and at the delta's c = 64
+# (E0048 at c = 16: own ARM -2.4%, delta +3.4% on kodim23; own-ARM c = 64 was only tried with the
+# first, piling-up L1).
 # (docs/experiments/E0051_delta-arm-bitstream.md)
 exp_id: E0051
 image_set: kodak
@@ -25,4 +27,7 @@ variants:
     delta_codec: {exact_rate: true}
   - name: own-l1-16
     delta_arm: {path: null, l1_bits: 16}
+    delta_codec: {exact_rate: true}
+  - name: own-l1-64
+    delta_arm: {path: null, l1_bits: 64}
     delta_codec: {exact_rate: true}
