@@ -5,7 +5,7 @@
 | ID | E0057 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | queued |
+| 状態 | running |
 | wandb | [group E0057](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0057) |
 | コード | commit `c82d7d3` (branch `phase/P01-dd-headroom`) |
 | 設定 | コマンドの引数 (下記) |
