@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | running |
 | wandb | [group E0055](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0055) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `24984b8` (branch `phase/P01-dd-headroom`) |
 | 設定 | コマンドの引数 (下記) |
 | コマンド | `scripts/tmux/run.sh E0055-layer-qstep-a python scripts/coolchic/layer_qstep.py E0055 --name kodak-a --runs outputs/E0001/kodak --images kodim23 kodim03 kodim01 kodim08 kodim13 kodim19 --lmbdas 0.02 0.004 0.0001` と、`-b` (`--name kodak-b --lmbdas 0.001 0.0004`) |
 | 出力 | `outputs/E0055/` |
