@@ -13,7 +13,10 @@ decodes with scripts/coolchic/cc_decode_delta.py and the same shared ARM. exact_
 true): the network rate in the q-step search, RDOQ and the results is the bitstream's code length.
 Without --delta-arm (or with init_only) only the exact rate is installed: the control.
 --syn-l1 '{"bits": 16}' (E0052): the same L1 rate proxy on the synthesis
-(src/overfitted/coolchic/syn_l1_patch.py). The settings are written to <workdir>/delta_codec.json.
+(src/overfitted/coolchic/syn_l1_patch.py). --qat '{"shift": 1}' (E0054; optional "modules", a
+subset of ["arm", "ifce", "synthesis"]): uniform noise of HOP's q-step times 2^shift on the sent
+networks in training (src/overfitted/coolchic/nn_qat_patch.py). The settings are written to
+<workdir>/delta_codec.json.
 """
 
 import json
@@ -54,6 +57,13 @@ def main() -> None:
         argv = argv[:i] + argv[i + 2 :]
         if set(syn_l1) != {"bits"}:
             raise ValueError(f"--syn-l1 takes {{'bits': ...}}, got {syn_l1}")
+    qat = None
+    if "--qat" in argv:
+        i = argv.index("--qat")
+        qat = json.loads(argv[i + 1])
+        argv = argv[:i] + argv[i + 2 :]
+        if "shift" not in qat or set(qat) - {"shift", "modules"}:
+            raise ValueError(f"--qat takes {{'shift': ..., 'modules': [...]}}, got {qat}")
 
     import_coolchic()
     from overfitted.coolchic import delta_arm_patch, delta_codec
@@ -78,6 +88,12 @@ def main() -> None:
 
         syn_l1_patch.enable(float(syn_l1["bits"]), _lmbda(argv))
         print(f"[cc_encode_delta] L1 on the synthesis: {syn_l1}", flush=True)
+    if qat:
+        from overfitted.coolchic import nn_qat_patch
+
+        kw = {"modules": tuple(qat["modules"])} if "modules" in qat else {}
+        q = nn_qat_patch.enable(_lmbda(argv), float(qat["shift"]), **kw)
+        print(f"[cc_encode_delta] quantization-aware training: {qat}, steps {q}", flush=True)
     if "--nobitstream" in argv:
         print("[cc_encode_delta] warning: --nobitstream, nothing is decoded", flush=True)
 
@@ -85,7 +101,7 @@ def main() -> None:
     if workdir:
         Path(workdir).mkdir(parents=True, exist_ok=True)
         (Path(workdir) / "delta_codec.json").write_text(
-            json.dumps({"exact_rate": exact, "syn_l1": syn_l1}, sort_keys=True)
+            json.dumps({"exact_rate": exact, "syn_l1": syn_l1, "qat": qat}, sort_keys=True)
         )
     sys.argv = [str(DD_ENTRY), *argv]
     runpy.run_path(str(DD_ENTRY), run_name="__main__")

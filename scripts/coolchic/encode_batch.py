@@ -51,8 +51,9 @@ def variants(cfg) -> list[dict]:
     ARM that is not sent (shared_arm: a scripts/arm/shared_arm.py model, E0045; {image} and
     {lmbda} in its path are filled per job), switched to after a training phase (arm_switch,
     E0047), or an ARM sent as a difference from a shared one (delta_arm, E0048), decodable and
-    with the exact network rate (delta_codec, E0051; {} for the defaults), and an L1 rate proxy
-    on the synthesis (syn_l1: {bits: ...}, E0052)."""
+    with the exact network rate (delta_codec, E0051; {} for the defaults), an L1 rate proxy
+    on the synthesis (syn_l1: {bits: ...}, E0052), and quantization-aware training of the sent
+    networks (qat: {shift: ..., modules: [...]}, E0054)."""
     default_reps = int(cfg.get("repeats") or 1)
     base = {"dec_cfg": cfg.dec_cfg, "extra_args": list(cfg.get("extra_args") or [])}
     if not cfg.get("variants"):
@@ -66,6 +67,7 @@ def variants(cfg) -> list[dict]:
                 "delta_arm": None,
                 "delta_codec": None,
                 "syn_l1": None,
+                "qat": None,
                 **base,
             }
         ]
@@ -98,6 +100,7 @@ def variants(cfg) -> list[dict]:
                 "syn_l1": (
                     OmegaConf.to_container(v.syn_l1, resolve=True) if v.get("syn_l1") else None
                 ),
+                "qat": OmegaConf.to_container(v.qat, resolve=True) if v.get("qat") else None,
             }
         )
     return out
@@ -147,6 +150,7 @@ def build_jobs(cfg) -> list[EncodeJob]:
                             delta_arm=v["delta_arm"],
                             delta_codec=v["delta_codec"],
                             syn_l1=v["syn_l1"],
+                            qat=v["qat"],
                         )
                     )
     if cfg.get("order", "image-major") == "lambda-major":
