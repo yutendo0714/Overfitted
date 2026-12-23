@@ -29,6 +29,12 @@
 - スクリプト: [`requant_layer.py`](../../scripts/coolchic/requant_layer.py) (E0061 と同じ: `--format layer --shifts 0 1 --ft-itr 300`)。fine-tune の損失に L1 は入れない (RDOQ が正確なビットで判定する)。
 - 基準: 同じ状態の元のビットストリーム (E0051、Cool-chic の形式の量子化)。HOP に対しては E0051 の表と同じ基準 (E0001 と E0049:hop の平均)。
 
+### 追加 (17:10 に予約): 他の学習側の状態にも
+
+- 小さい ARM (E0049 の arm-lop) と、QAT + L1 (E0054 の qat-s1-l1-16) の状態にも、同じ設定 (`--format layer --shifts 0 1 --ft-itr 300`、最良の点は全体で選ぶ) で重ねる。
+- E0057 で、層ごとの刻み (段数 0、fine-tune なし) の利得は、arm-lop で −0.40%、qat-s1-l1-16 で −0.80%、HOP で −0.97〜−1.23% だった。粗い刻み + fine-tune でも同じように縮むかを見る。
+- コマンド: `scripts/tmux/after.sh E0062-coarse-ft-l1 -- E0062-arm-lop python scripts/coolchic/requant_layer.py E0062 --name arm-lop --runs outputs/E0049/kodak --variant arm-lop --images (開発用 6 枚) --lmbdas 0.02 --format layer --shifts 0 1 --ft-itr 300`。qat-s1-l1-16 も同じく (`--runs outputs/E0054/kodak --variant qat-s1-l1-16`)。
+
 ## 結果
 
 <!-- 表・図と代表 run へのリンク。数値には評価条件 (データセット、RGB/YUV、平均の取り方) を添える。 -->
