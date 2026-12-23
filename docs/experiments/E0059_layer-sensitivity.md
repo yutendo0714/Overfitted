@@ -5,11 +5,11 @@
 | ID | E0059 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0059](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0059) |
-| コード | commit `-` (branch `-`) |
-| 設定 | `configs/-` |
-| コマンド | `scripts/tmux/run.sh -` |
+| コード | commit `b2eba35` (branch `phase/P01-dd-headroom`) |
+| 設定 | コマンドの引数 (下記) |
+| コマンド | `scripts/tmux/run.sh E0059-layer-sens-a python scripts/coolchic/layer_sensitivity.py E0059 --name kodak-a --runs outputs/E0001/kodak --search outputs/E0056/kodak --images kodim23 kodim03 kodim01 kodim08 kodim13 kodim19 --lmbdas 0.02 0.004 0.0001` と、`-b` (`--name kodak-b --lmbdas 0.001 0.0004`) |
 | 出力 | `outputs/E0059/` |
 
 ## 目的・仮説
@@ -45,7 +45,7 @@
   - 局所探索: formula+cd1 は式の刻みから、module+cd1 はモジュールの刻みから、±1 段の座標降下を 1 周 (layer_quant.search の radius 1、sweeps 1)。
   - 評価: 各計画を、すべての群を量子化した状態の J (最良の次数、表のビットを含む) で比べる。formula・formula+cd1・module+cd1 は RDOQ を 1 周 (シード 0) かけた後も測る。search の RDOQ の後は E0056 の値、基準 (saved) は保存された状態。
   - 刻みの一致: 各計画と search の段の差の絶対値を、群の単純平均と、個数で重みをつけた平均で出す。
-- 1 並列。GPU は他のジョブと共有する。
+- 2 並列 (λ で分ける)。GPU は他のジョブと共有する。
 
 ## 結果
 
