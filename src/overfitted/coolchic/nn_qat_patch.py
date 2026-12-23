@@ -15,6 +15,11 @@ the encode's lambda (E0016, interpolated in log lambda) times 2^shift, the proxy
 that step. The search, RDOQ and the bitstream are unchanged: they pick whatever step is best for
 the robust networks. Evaluation (no grad: test(), the q-step search) sees the clean weights.
 
+With start > 0 the noise begins only once the frame encoder has run start * n_itr training
+iterations (Cool-chic's counter, warm-up included; E0054: noise from the first iteration costs
+0.2 dB of fit before any quantization): the networks fit first, then learn to bear the steps. The
+switch is a module flag read by the forwards, so the compiled frame encoder recompiles once.
+
 The forwards replace the ones of delta_arm_patch (ArmLinear: difference from a shared ARM, L1) and
 syn_l1_patch (SynthesisConv2d: L1) with the same computation plus the noise, and mark the classes
 as patched, so those modules, enabled before or after, keep their per-encoder settings (w_s / b_s,
@@ -38,6 +43,7 @@ LOG2_STEP = {
 MODULES = tuple(LOG2_STEP)
 
 _CFG: dict | None = None
+_NOISE_ON = True  # False until start * n_itr iterations when enabled with start > 0
 
 
 def base_step(module: str, kind: str, lmbda: float) -> float:
@@ -72,7 +78,7 @@ def lin_forward(self, x):
         if mu:
             w, b = _L1Grad.apply(w, mu), _L1Grad.apply(b, mu)
         qw = getattr(self, "qat_q_w", 0.0)
-        if qw:
+        if qw and _NOISE_ON:
             w, b = _noisy(w, qw), _noisy(b, self.qat_q_b)
     w_s = getattr(self, "w_s", None)  # None: a layer built before the patch
     if w_s is None:
@@ -91,7 +97,7 @@ def conv_forward(self, x):
         if mu:
             w, b = _L1Grad.apply(w, mu), _L1Grad.apply(b, mu)
         qw = getattr(self, "qat_q_w", 0.0)
-        if qw:
+        if qw and _NOISE_ON:
             w, b = _noisy(w, qw), _noisy(b, self.qat_q_b)
     y = F.conv2d(padded_x, w, b, groups=self.groups)
     return y + x if self.residual else y
@@ -117,10 +123,39 @@ def _set_steps(cc) -> None:
                 m.qat_q_b = q["synthesis"]["bias"] if on else 0.0
 
 
-def enable(lmbda: float, shift: float = 0.0, modules: tuple[str, ...] = MODULES) -> dict:
+def _start_noise_after(n_iterations: float) -> None:
+    """Switch the noise on once a frame encoder's iteration counter reaches n_iterations."""
+    from coolchic.component import frame as framemod
+
+    mon = framemod.EncoderMonitor
+    if getattr(mon, "_qat_patched", False):
+        mon._qat_start = n_iterations
+        return
+    increment = mon.increment_iterations
+
+    def increment_iterations(self, n: float) -> None:
+        global _NOISE_ON
+        increment(self, n)
+        if not _NOISE_ON and self.iterations_counter >= mon._qat_start:
+            _NOISE_ON = True
+            print(f"[nn_qat_patch] noise on at iteration {self.iterations_counter:g}", flush=True)
+
+    mon.increment_iterations = increment_iterations
+    mon._qat_start = n_iterations
+    mon._qat_patched = True
+
+
+def enable(
+    lmbda: float,
+    shift: float = 0.0,
+    modules: tuple[str, ...] = MODULES,
+    start: float = 0.0,
+    n_itr: int | None = None,
+) -> dict:
     """Noise at HOP's median step for lmbda times 2^shift on the given modules (of arm, ifce,
-    synthesis). Returns the steps."""
-    global _CFG
+    synthesis), from the first training iteration or, with start in (0, 1), from start * n_itr
+    iterations on. Returns the steps."""
+    global _CFG, _NOISE_ON
     from coolchic.component.core import arm as armmod
     from coolchic.component.core import coolchic as ccmod
     from coolchic.component.core import synthesis as synmod
@@ -128,7 +163,19 @@ def enable(lmbda: float, shift: float = 0.0, modules: tuple[str, ...] = MODULES)
     unknown = set(modules) - set(MODULES)
     if unknown or not modules:
         raise ValueError(f"modules must be a non-empty subset of {MODULES}, got {modules}")
-    _CFG = {"lmbda": float(lmbda), "shift": float(shift), "steps": steps(lmbda, shift, modules)}
+    if not 0.0 <= start < 1.0:
+        raise ValueError(f"start must be in [0, 1), got {start}")
+    if start > 0 and not n_itr:
+        raise ValueError("start > 0 needs the encode's n_itr")
+    _CFG = {
+        "lmbda": float(lmbda),
+        "shift": float(shift),
+        "start": float(start),
+        "steps": steps(lmbda, shift, modules),
+    }
+    _NOISE_ON = start <= 0
+    if start > 0:
+        _start_noise_after(start * n_itr)
 
     lin = armmod.ArmLinear
     if not getattr(lin, "_qat_patched", False):

@@ -39,11 +39,13 @@ def restore_patches():
     from overfitted.coolchic import delta_arm_patch, import_coolchic, nn_qat_patch, syn_l1_patch
 
     import_coolchic()
+    from coolchic.component import frame as framemod
     from coolchic.component.core import arm as armmod
     from coolchic.component.core import coolchic as ccmod
     from coolchic.component.core import synthesis as synmod
 
     classes = {
+        framemod.EncoderMonitor: ["increment_iterations", "_qat_patched", "_qat_start"],
         armmod.ArmLinear: ["__init__", "forward", "_delta_patched", "_qat_patched"],
         synmod.SynthesisConv2d: ["forward", "_syn_l1_patched", "_qat_patched"],
         ccmod.CoolChicEncoder: [
@@ -56,7 +58,9 @@ def restore_patches():
     }
     saved = {c: {n: c.__dict__[n] for n in ns if n in c.__dict__} for c, ns in classes.items()}
     globs = (nn_qat_patch._CFG, delta_arm_patch._SHARED, syn_l1_patch._CFG)
+    noise_on = nn_qat_patch._NOISE_ON
     yield
+    nn_qat_patch._NOISE_ON = noise_on
     for c, names in classes.items():
         for n in names:
             if n in saved[c]:
@@ -198,3 +202,32 @@ def test_compiled_noise_is_fresh_and_gradients_exact(restore_patches):
     assert all(0 < (o - clean).abs().max() <= bound + 1e-6 for o in outs)
     with torch.no_grad():
         assert torch.allclose(compiled(eye), clean)
+
+
+@needs_state
+def test_noise_starts_after_a_share_of_the_iterations(restore_patches):
+    from coolchic.component.frame import EncoderMonitor
+
+    from overfitted.coolchic import nn_qat_patch
+    from overfitted.coolchic.delta_arm_patch import _layers
+
+    with pytest.raises(ValueError):
+        nn_qat_patch.enable(LMBDA, shift=0, start=0.5)  # needs n_itr
+    nn_qat_patch.enable(LMBDA, shift=0, start=0.5, n_itr=10000)
+    assert not nn_qat_patch._NOISE_ON
+    cc = _encoder()
+    lin = _layers(cc)[0][0]
+    eye = torch.eye(lin.weight.shape[1])
+    with torch.no_grad():
+        clean = lin(eye).clone()
+    assert torch.equal(lin(eye).detach(), clean)  # training forward, noise not on yet
+    monitor = EncoderMonitor()
+    monitor.increment_iterations(4999)
+    assert not nn_qat_patch._NOISE_ON
+    monitor.increment_iterations(1)
+    assert nn_qat_patch._NOISE_ON
+    assert not torch.equal(lin(eye).detach(), clean)
+    with torch.no_grad():
+        assert torch.equal(lin(eye), clean)
+    nn_qat_patch.enable(LMBDA, shift=0)  # start 0: on from the first iteration
+    assert nn_qat_patch._NOISE_ON

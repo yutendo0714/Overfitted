@@ -14,8 +14,9 @@ true): the network rate in the q-step search, RDOQ and the results is the bitstr
 Without --delta-arm (or with init_only) only the exact rate is installed: the control.
 --syn-l1 '{"bits": 16}' (E0052): the same L1 rate proxy on the synthesis
 (src/overfitted/coolchic/syn_l1_patch.py). --qat '{"shift": 1}' (E0054; optional "modules", a
-subset of ["arm", "ifce", "synthesis"]): uniform noise of HOP's q-step times 2^shift on the sent
-networks in training (src/overfitted/coolchic/nn_qat_patch.py). The settings are written to
+subset of ["arm", "ifce", "synthesis"], and "start", the share of the --n_itr iterations after
+which the noise begins): uniform noise of HOP's q-step times 2^shift on the sent networks in
+training (src/overfitted/coolchic/nn_qat_patch.py). The settings are written to
 <workdir>/delta_codec.json.
 """
 
@@ -37,6 +38,16 @@ def _lmbda(argv: list[str]) -> float:
         if a == "--lmbda" and i + 1 < len(argv):
             return float(argv[i + 1])
     return 1e-3
+
+
+def _n_itr(argv: list[str]) -> int | None:
+    """The encode's --n_itr, if given."""
+    for i, a in enumerate(argv):
+        if a.startswith("--n_itr="):
+            return int(a.split("=", 1)[1])
+        if a == "--n_itr" and i + 1 < len(argv):
+            return int(argv[i + 1])
+    return None
 
 
 def main() -> None:
@@ -62,8 +73,8 @@ def main() -> None:
         i = argv.index("--qat")
         qat = json.loads(argv[i + 1])
         argv = argv[:i] + argv[i + 2 :]
-        if "shift" not in qat or set(qat) - {"shift", "modules"}:
-            raise ValueError(f"--qat takes {{'shift': ..., 'modules': [...]}}, got {qat}")
+        if "shift" not in qat or set(qat) - {"shift", "modules", "start"}:
+            raise ValueError(f"--qat takes {{'shift', 'modules', 'start'}}, got {qat}")
 
     import_coolchic()
     from overfitted.coolchic import delta_arm_patch, delta_codec
@@ -92,6 +103,8 @@ def main() -> None:
         from overfitted.coolchic import nn_qat_patch
 
         kw = {"modules": tuple(qat["modules"])} if "modules" in qat else {}
+        if qat.get("start"):
+            kw.update(start=float(qat["start"]), n_itr=_n_itr(argv))
         q = nn_qat_patch.enable(_lmbda(argv), float(qat["shift"]), **kw)
         print(f"[cc_encode_delta] quantization-aware training: {qat}, steps {q}", flush=True)
     if "--nobitstream" in argv:
