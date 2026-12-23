@@ -7,7 +7,7 @@
 | フェーズ | P01 |
 | 状態 | queued |
 | wandb | [group E0057](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0057) |
-| コード | commit `-` (branch `-`) |
+| コード | commit `c82d7d3` (branch `phase/P01-dd-headroom`) |
 | 設定 | コマンドの引数 (下記) |
 | コマンド | `scripts/coolchic/requant_layer.py E0057 --name <元の実験>-<variant> --runs outputs/<元の実験>/kodak --variant <variant> --images (開発用 6 枚) --lmbdas 0.02` を元の状態ごとに (下記) |
 | 出力 | `outputs/E0057/` |
