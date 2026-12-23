@@ -10,7 +10,9 @@ variant <steps>+<shift>[+<ft>]:
 
   steps   module   Cool-chic's module steps (the state's own search; Cool-chic's format, no table)
           layer    the steps per layer of E0056 (--layer-plans; layer_quant's format, its table)
-  shift   every group that many steps coarser (within Cool-chic's possible steps)
+  shift   every group that many steps coarser (within Cool-chic's possible steps); or per
+          module, a<n>i<n>u<n>s<n> for the ARM, IFCE, upsampling and synthesis (a module left
+          out: 0), e.g. layer+s1+ft coarsens only the synthesis
   ft      ft       --ft-itr iterations of Adam on the network parameters at the rounded values
                    (straight-through), loss = distortion + lmbda * latent rate (hardround
                    latents, no gradient to them), cosine learning rate from --lr to --lr / 100,
@@ -32,6 +34,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import time
 from pathlib import Path
 
@@ -61,11 +64,27 @@ def parse_args() -> argparse.Namespace:
     return ap.parse_args()
 
 
-def parse_variant(v: str) -> tuple[str, int, str]:
+SHIFT_CODES = {"a": "arm", "i": "ifce", "u": "upsampling", "s": "synthesis"}
+
+
+def parse_shift(tok: str) -> dict[str, int]:
+    """'1' -> every module one step coarser; 'a0s2' -> ARM 0, synthesis 2, the others 0."""
+    if re.fullmatch(r"-?\d+", tok):
+        return {m: int(tok) for m in SHIFT_CODES.values()}
+    pairs = re.findall(r"([aius])(-?\d+)", tok)
+    if not pairs or "".join(c + n for c, n in pairs) != tok:
+        raise ValueError(f"shift {tok!r}")
+    shift = {m: 0 for m in SHIFT_CODES.values()}
+    for c, n in pairs:
+        shift[SHIFT_CODES[c]] = int(n)
+    return shift
+
+
+def parse_variant(v: str) -> tuple[str, dict[str, int], str]:
     parts = v.split("+")
-    steps, shift = parts[0], int(parts[1])
+    steps, shift = parts[0], parse_shift(parts[1])
     ft = parts[2] if len(parts) > 2 else ""
-    if steps not in ("module", "layer") or ft not in ("", "ft", "ft-fp"):
+    if steps not in ("module", "layer") or ft not in ("", "ft", "ft-fp") or len(parts) > 3:
         raise ValueError(f"variant {v!r}")
     return steps, shift, ft
 
@@ -172,7 +191,9 @@ def _rounded_rd(fe, frame, lmbda: float, params: dict, grad: bool = False):
     return lo.loss if grad else float(lo.loss)
 
 
-def make_plan(cc, fp, saved: lq.Plan, layered: lq.Plan, steps: str, shift: int, search) -> lq.Plan:
+def make_plan(
+    cc, fp, saved: lq.Plan, layered: lq.Plan, steps: str, shift: dict[str, int], search
+) -> lq.Plan:
     from coolchic.nnquant.quantstep import POSSIBLE_Q_STEP
 
     plan = lq.Plan(cc, {m: {k: v.clone() for k, v in d.items()} for m, d in fp.items()},
@@ -184,7 +205,7 @@ def make_plan(cc, fp, saved: lq.Plan, layered: lq.Plan, steps: str, shift: int, 
         else:
             e = round(search["steps"][g.key][0])
         allowed = [round(math.log2(float(s))) for s in POSSIBLE_Q_STEP.get_value(g.module, g.kind)]
-        plan.step[g.key] = 2.0 ** min(max(e + shift, min(allowed)), max(allowed))
+        plan.step[g.key] = 2.0 ** min(max(e + shift[g.module], min(allowed)), max(allowed))
     return plan
 
 
