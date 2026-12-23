@@ -1,0 +1,22 @@
+# E0049: at lambda 2e-2, where the networks are about half of the rate, how much does a smaller
+# Cool-chic decoder gain, and from which part? E0045's parametric control (HOP with lop's ARM)
+# gained 3.6% on kodim01 + kodim23 (kodim23 -7.1%). Here, on the six Kodak dev images: the ARM
+# alone smaller (lop's, and a smaller one with one hidden layer), the synthesis alone smaller
+# (lop's), the whole lop decoder, and the plain HOP again (with E0001's and, for kodim01/23,
+# E0045's: the run-to-run spread). (docs/experiments/E0049_nn-size-low-rate.md)
+exp_id: E0049
+image_set: kodak
+images: [kodim23, kodim03, kodim01, kodim08, kodim13, kodim19]  # the flattest first
+lmbdas: [0.02]
+dec_cfg: cfg/dec/intra/hop.cfg
+n_itr: 10000
+extra_args: []
+n_workers: 2
+threads_per_job: 4
+wandb_mode: null
+variants:
+  - {name: arm-lop, extra_args: ["--arm_residue=6,2/stabiliser", "--output_feature_ifce_residue=2"]}
+  - {name: lop, dec_cfg: cfg/dec/intra/lop.cfg}
+  - {name: syn-lop, extra_args: ["--layers_synthesis_residue=8-1-linear-relu,3-1-linear-none,3-3-residual-none/stabiliser"]}
+  - {name: arm-xs, extra_args: ["--arm_residue=4,1/stabiliser", "--output_feature_ifce_residue=2"]}
+  - {name: hop}
