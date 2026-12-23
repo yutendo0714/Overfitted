@@ -5,11 +5,11 @@
 | ID | E0060 |
 | 日付 | 2026-12-23 |
 | フェーズ | P01 |
-| 状態 | planned |
+| 状態 | running |
 | wandb | [group E0060](https://forge.coreweave.com/wandb/mayuyuto0714-waseda-university/overfitted/groups/E0060) |
-| コード | commit `-` (branch `-`) |
-| 設定 | `configs/-` |
-| コマンド | `scripts/tmux/run.sh -` |
+| コード | commit `2c96674` (branch `phase/P01-dd-headroom`) |
+| 設定 | コマンドの引数 (下記) |
+| コマンド | `scripts/tmux/run.sh E0060-qat-ft-a python scripts/coolchic/qat_finetune.py E0060 --name kodak-a --runs outputs/E0001/kodak --layer-plans outputs/E0056/kodak --images kodim23 kodim03 kodim01 --lmbdas 0.02 --variants layer+0 layer+0+ft layer+1 layer+1+ft layer+2+ft module+0+ft module+1 module+1+ft module+1+ft-fp` と、`-b` (`--name kodak-b --images kodim08 kodim13 kodim19`) |
 | 出力 | `outputs/E0060/` |
 
 ## 目的・仮説
